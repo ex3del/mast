@@ -125,6 +125,14 @@ T = {
     "cold_ask": (" — вопрос: `{c}`", " — ask: `{c}`"),
     "cold_rm": (" · убрать: `claude rm {id}`", " · remove: `claude rm {id}`"),
     "waiting": ("ждёт человека — {w}", "waiting on human — {w}"),
+    "dated": ("Дата сверки обновлена: {f}", "Check date updated: {f}"),
+    "stale": ("правило `{r}` отстало: `checked: {c}`, а позже менялись файлы под его `paths:` — {n}, последний "
+              "`{f}` ({d}). Прочти правило рядом с ними: неверное поправь, дату обнови",
+              "rule `{r}` is behind: `checked: {c}`, but files under its `paths:` changed later — {n}, the latest "
+              "`{f}` ({d}). Read the rule next to them: fix what is wrong, update the date"),
+    "dead": ("правило `{r}`: под `{p}` из `paths:` не подходит ни один файл — правило по нему не приедет, "
+             "поправь путь",
+             "rule `{r}`: no file matches `{p}` in `paths:` — the rule never loads by it, fix the path"),
     "clean": ("Брошенных, сирот и лишних нет", "No abandoned items, orphans or strays"),
     "not_ready": ("{i}: не готов к взятию — статус «{s}», зависимости: {d}; очередь — roadmap_lint.py --ready",
                   "{i}: not ready to take — status \"{s}\", dependencies: {d}; the queue is roadmap_lint.py --ready"),

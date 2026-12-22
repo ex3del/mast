@@ -116,7 +116,7 @@ def env(tmp_path):
         'if [ "$1" = agents ]; then cat "$FAKE_AGENTS" 2>/dev/null || echo "[]"; exit 0; fi\n'
         # ревьюер: аргументы по строке и вход — в файлы рядом с журналом, ответ — из файла
         'if [ "$1" = -p ]; then\n'
-        '  printf "%s\\n" "$@" > "$FAKE_LOG.args"; cat > "$FAKE_LOG.input"\n'
+        '  printf "%s\\n" "$@" > "$FAKE_LOG.args"; cat > "$FAKE_LOG.input"; echo . >> "$FAKE_LOG.reviews"\n'
         # медленный ревьюер и то, что `mast` успел напечатать до его вызова
         '  [ -z "$FAKE_ERR" ] || cp "$FAKE_ERR" "$FAKE_LOG.before"; [ -z "$FAKE_SLEEP" ] || sleep "$FAKE_SLEEP"\n'
         '  cat "$FAKE_REVIEW"; exit 0\n'

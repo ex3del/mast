@@ -15,7 +15,8 @@
 лимита может не хватить, — предупреждение до ревью. Ответ человека
 `решил человек` вливает без ревьюера, только пока дифф тот же, о котором спрашивали:
 отпечаток диффа — в теле коммита слота. Потом ff-мердж, тезис в
-DONE.md, удаление строки из ROADMAP.md и записи долга — одним коммитом; в его теле и
+DONE.md, удаление строки из ROADMAP.md, записи долга и сегодняшняя дата в `checked:`
+правил, чьи `paths:` задел дифф, — одним коммитом; в его теле и
 в выводе — справка сессии, `git diff --stat` и команда вопроса к сессии. Потом push.
 Сессия влитого пункта живёт час — срок кэша: её, worktree и ветку убирают следующие
 `mast merge` и `mast start` после успеха, когда час прошёл. Вливается ровно названная ветка: для веток
@@ -32,7 +33,8 @@ push и `claude --bg` с промптом из шаблона; последня�
 `mast status` сверяет пункты «в работе» основной копии, её worktree и сессии из
 `claude agents --json --all`: брошен, сирота, лишняя; закрытый пункт с worktree —
 до какого часа его сессия отвечает из кэша и чем её спросить потом. Сессия пункта без коммита
-дольше порога — пометка, а не отказ: ложная тревога дороже медленного обнаружения.
+дольше порога — пометка, а не отказ: ложная тревога дороже медленного обнаружения. Ещё —
+правила `.claude/rules/`, чьи файлы менялись после `checked:`, и `paths:` без файлов.
 """
 import datetime
 import json
@@ -91,10 +93,17 @@ PROJECT_MEMORY = ["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules"]
 CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 FRONT = re.compile(r"---\n(.*?)\n---", re.S)
 RULE_PATHS = re.compile(r"^paths:[ \t]*(.*)((?:\n[ \t]*-.*)*)", re.M)
+# Дата последней сверки правила с файлами его `paths:` — поле шапки, ставит `mast merge`
+CHECKED = re.compile(r"^checked:[ \t]*([^\s#]*)", re.M)
 # Дифф для ревьюера: без истории пункта и сгенерированного (`linguist-generated`
 # без значения или `=true`) — проверять в нём нечего
 REVIEWED = [".", ":(exclude)docs/roadmap", ":(exclude,attr:linguist-generated)",
             ":(exclude,attr:linguist-generated=true)"]
+# Для сверки дат — ещё и без того, что меняют сами вливания: учёт роадмапа и даты в правилах
+DATED = REVIEWED + [f":(exclude){f}" for f in (ROADMAP, DEBT, ".claude/rules")]
+# Имена файлов для сверки с `paths:`: без первой настройки не-ASCII приходит восьмеричными
+# кодами, без второй у переехавшего файла видно только новое имя, а правило — под старым
+NAMES = ("-c", "core.quotepath=off", "-c", "diff.renames=false")
 # Ответ человека на «не уверен» — слот вместо «ждёт человека»; вопрос и отпечаток
 # диффа — в теле коммита слота, который ставит скрипт
 DECIDED = re.compile(r"(?:—|·)\s*(?:решил человек|human decided)\s*:(.*)$", re.I)
@@ -297,25 +306,55 @@ def asked(item):
 
 
 def rule_paths(text):
-    """Шаблоны `paths:` правила — списком или одним значением; поля нет — None: грузится всегда."""
+    """Шаблоны `paths:` правила — списком, `[…]` или через запятую; поля нет — None: грузится всегда."""
     front = FRONT.match(text)
     m = front and RULE_PATHS.search(front.group(1))
     if not m:
         return None
-    items = re.findall(r"-[ \t]*(.+)", m.group(2)) or [m.group(1)]
-    return [x.strip().strip("\"'") for x in items if x.strip().strip("\"'")]
+    line = re.sub(r"^\[(.*)\]$", r"\1", m.group(1).strip())
+    items = re.findall(r"-[ \t]*(.+)", m.group(2)) or re.findall(r"(?:\{[^{}]*\}|[^,{}])+", line)
+    items = [re.sub(r"\s#.*", "", x).strip().strip("\"'") for x in items]
+    return [x for x in items if x]
+
+
+def touches(patterns, files):
+    """Шаблоны `paths:` задевают хоть один файл — как у площадки, по правилам gitignore: без `/`
+    внутри — на любой глубине, каталог — со всем содержимым. «Мои пути» читает `segments()`."""
+    globs = [([] if "/" in z.rstrip("/") else ["**"]) + z.strip("/").split("/") + ["**"]
+             for p in patterns for z in braces(p)]
+    return any(meet(g, x.split("/")) for x in files for g in globs)
+
+
+def checked(text):
+    """Поле `checked:` правила: (как записано, дата); поля нет — None, не дата — сверки не было."""
+    front = FRONT.match(text)
+    m = front and CHECKED.search(front.group(1))
+    if not m:
+        return None
+    raw = m.group(1).strip("\"'")
+    try:
+        return raw, datetime.date.fromisoformat(raw)
+    except ValueError:
+        return raw, datetime.date.min
+
+
+def stamp(rel):
+    """Сегодняшняя дата в `checked:` шапки; остальные байты файла те же, вместе с CRLF."""
+    text = Path(rel).read_bytes().decode("utf-8")
+    text = re.sub(r"\A(---\r?\n(?:.*\n)*?checked:)[ \t]*[^\s#]*", rf"\1 {datetime.date.today()}", text, count=1)
+    Path(rel).write_bytes(text.encode("utf-8"))
 
 
 def memory(tip, files):
     """[(путь, текст)] — что получила бы сессия, тронувшая `files`: проектный CLAUDE.md и
     правила из дерева `tip` без `paths:` или с задевающими `files`, глобальный CLAUDE.md."""
     found = []
-    for f in git("ls-tree", "-r", "--name-only", tip, "--", *PROJECT_MEMORY).splitlines():
+    for f in git(*NAMES, "ls-tree", "-r", "--name-only", tip, "--", *PROJECT_MEMORY).splitlines():
         if f.startswith(".claude/rules/") and not f.endswith(".md"):
             continue
         text = git("show", f"{tip}:{f}")
         paths = rule_paths(text) if f.startswith(".claude/rules/") else None
-        if paths is None or any(meet(segments(z), x.split("/")) for p in paths for z in braces(p) for x in files):
+        if paths is None or touches(paths, files):
             found.append((f, text))
     glob = CLAUDE_HOME / "CLAUDE.md"
     if glob.is_file():
@@ -323,13 +362,11 @@ def memory(tip, files):
     return found
 
 
-def verdict(item, base, tip, body, head, do_push, limit, roadmap, done):
+def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, rules):
     """Ревью с чистым контекстом. `ок` — строка вердикта; `отказ` или нет вердикта — отказ;
     `не уверен` — слот «ждёт человека» коммитом и выход. `решил человек` в ответ на вопрос
     ревью о том же диффе — вливание без ревьюера."""
-    # Без quotepath имя не из ASCII пришло бы ревьюеру восьмеричными кодами
-    names = ("-c", "core.quotepath=off", "diff", "--name-only", base, tip)
-    files, shown = git(*names).splitlines(), git(*names, "--", *REVIEWED).splitlines()
+    files = git("-c", "core.quotepath=off", "diff", "--name-only", base, tip).splitlines()
     strict = [f for f in files if any(meet(segments(z), f.split("/")) for z in RULE_FILES)]
     # STATUS.md, находки и промежуточные коммиты пункта — его история: до ревьюера не доходит.
     # Строка пункта — задание, сообщение последнего коммита — заявления автора
@@ -349,7 +386,7 @@ def verdict(item, base, tip, body, head, do_push, limit, roadmap, done):
         print(say("big_diff", **slow), file=sys.stderr, flush=True)
     try:
         v, reasons, question, tokens = ask(LANG, diff, body, git("log", "-1", "--format=%B", tip),
-                                           memory(tip, shown), strict, sorted(set(files) - set(shown)), limit)
+                                           rules, strict, sorted(set(files) - set(shown)), limit)
     except TimedOut:
         raise Refusal(say("timed_out", **slow))
     except NoVerdict as e:
@@ -396,10 +433,22 @@ def close(item, tip, do_push, limit, a):
     errors = [e for e in lint(new_roadmap, new_done, LANG) if e not in old]
     if errors:
         raise Refusal(say("lint", e="; ".join(errors)))
-    review = verdict(item, base, tip, row["body"], row["head"], do_push, limit, roadmap, done)
+    shown = git(*NAMES, "diff", "--name-only", base, tip, "--", *REVIEWED).splitlines()
+    rules = memory(tip, shown)
+    # Дату сверки получают правила, которые ревьюер читал рядом с диффом их файлов. Поля
+    # `checked:` нет — файл не трогаем; незакоммиченную правку унёс бы коммит закрытия
+    due = [f for f, text in rules if f.startswith(".claude/rules/") and rule_paths(text) and checked(text)
+           and checked(text)[1] != datetime.date.today()]
+    dirty = due and git(*NAMES, "diff", "--name-only", "HEAD", "--", *due)
+    if dirty:
+        raise Refusal(say("dirty", f=", ".join(dirty.splitlines())))
+    review = verdict(item, base, tip, row["body"], row["head"], do_push, limit, roadmap, done, shown, rules)
 
     git("merge", "-q", "--ff-only", tip)
-    changed = [ROADMAP, DONE] + ([DEBT] if debt else [])
+    for f in due:
+        stamp(f)
+    told += [say("dated", f=", ".join(due))] if due else []
+    changed = [ROADMAP, DONE] + ([DEBT] if debt else []) + due
     write(ROADMAP, new_roadmap)
     write(DONE, new_done)
     if debt:
@@ -750,6 +799,34 @@ def quiet_minutes(item, started_ms):
     return int((time.time() - max(int(last or 0), started_ms / 1000)) // 60)
 
 
+def rule_notes():
+    """Строки о правилах, которые отстали от кода: файлы под `paths:` менялись после даты
+    `checked:` или под шаблон не подходит ни один файл. Поля нет — дату не проверяем."""
+    rules = [(f, rule_paths(read(f)), checked(read(f)))
+             for f in git(*NAMES, "ls-files", "--", ".claude/rules").splitlines() if f.endswith(".md")]
+    dated, out, last = [(f, p, c) for f, p, c in rules if p and c], [], {}
+    if dated:
+        since = min(c[1] for _, _, c in dated)
+        # Файл → день, когда его последняя правка попала в main: у мерджа это день мерджа
+        log = git(*NAMES, "log", "--first-parent", "-m", "--format=%x00%cs", "--name-only",
+                  *([f"--since={since}"] if since > datetime.date.min else []), "--", *DATED)
+        for day, *files in (c.split("\n") for c in log.split("\x00")[1:]):
+            for x in filter(None, files):
+                last.setdefault(x, day)
+    for f, paths, (raw, date) in dated:
+        newer = [x for x, day in last.items() if day > str(date) and touches(paths, [x])]
+        if newer:
+            out.append(say("stale", r=f, c=raw, f=newer[0], d=last[newer[0]], n=len(newer)))
+    files = git(*NAMES, "ls-files").splitlines() if any(p for _, p, _ in rules) else []
+    for f, p in ((f, p) for f, paths, _ in rules for p in paths or [] if not touches([p], files)):
+        # Файлы вне git правилу тоже подходят: данные, сборка, `.env`
+        globs = [g for z in braces(p) for g in (z.strip("/"), z.strip("/") + "/**")]
+        deep = "" if "/" in p.rstrip("/") else "**/"
+        if not git("ls-files", "-o", "--", *(f":(glob){deep}{g}" for g in globs)):
+            out.append(say("dead", r=f, p=p))
+    return out
+
+
 def status():
     """Текст сверки. Корень — основная копия: из worktree пункта сверяется то же самое."""
     tree = git("worktree", "list", "--porcelain").splitlines()
@@ -798,6 +875,7 @@ def status():
     elif not bad:
         out.append(say("clean"))
     out += [say("waiting", w=w) for w in waiting(read(ROADMAP))]
+    out += rule_notes()
     inbox = [p for p in Path("docs/roadmap/inbox").glob("*") if p.is_file()]
     if inbox:
         out.append(say("inbox", n=len(inbox)))
