@@ -11,6 +11,9 @@ PreToolUse у диспетчера: `AskUserQuestion` — отказ (модал
 файлов роадмапа — отказ. Отказ жёсткий, а не `ask`: `ask` тоже модальный, в `--bg`
 отвечать некому. Запись через Bash хук не видит осознанно — список команд обходится.
 
+PreToolUse у сессии пункта — `cwd` в `.claude/worktrees/X-N/` — `AskUserQuestion` — отказ
+(A-28): форма останавливает работу и входящие от диспетчера, пока человек в неё не заглянет.
+
 PreToolUse у любой сессии — защиты, которые держались прозой (A-21): файлы роадмапа в
 worktree, Write в `docs/superpowers/` в проекте с `ROADMAP.md`; в Bash — коммит этих
 файлов из worktree и `git merge` ветки пункта (`shell_refusal`, зовёт `roadmap_watch.py`).
@@ -58,6 +61,17 @@ ASK = {
           "and incoming session messages until the human answers. Ask in a plain message: "
           "facts, 2–3 options, your recommendation; for a question about an item also add "
           "the slot `· waiting on human: <question>` at the end of its line in `ROADMAP.md`.",
+}
+ASK_ITEM = {
+    "ru": "MAST: сессия пункта не задаёт модальных вопросов — `AskUserQuestion` останавливает "
+          "работу и входящие от диспетчера, пока человек не откроет сессию. Спроси текстом в "
+          "сессии: факты, 2–3 варианта, рекомендация — и строкой диспетчеру, `SendMessage` сессии "
+          "`<проект>-dispatch` (нет его — только текстом). Что от ответа не зависит — делай дальше.",
+    "en": "MAST: an item session doesn't ask modal questions — `AskUserQuestion` stops the work "
+          "and incoming dispatcher messages until the human opens the session. Ask as text in the "
+          "session: facts, 2–3 options, your recommendation — and in a line to the dispatcher, "
+          "`SendMessage` to the `<project>-dispatch` session (none — text only). Keep doing "
+          "whatever doesn't depend on the answer.",
 }
 EDIT = {
     "ru": "MAST: диспетчер в основной копии правит только `ROADMAP.md`, `docs/roadmap/**` и "
@@ -217,6 +231,12 @@ def refusal(payload, lang):
     return EDIT[lang].format(path=Path(*rel).as_posix(), p=PLUGIN[lang])
 
 
+def item_refusal(payload, lang):
+    """Модальный вопрос сессии пункта: причина отказа или None. Имя worktree не `X-N` — не пункт."""
+    wt = payload["tool_name"] == "AskUserQuestion" and worktree(Path(payload["cwd"]).parts)
+    return ASK_ITEM[lang] if wt and re.fullmatch(ID, wt[1]) else None
+
+
 def item_lines(body):
     """Шапка, «Мои пути» и «Готово когда» с продолжением — дословно: описание пункта
     длинное и после `/compact` не нужно, а критерий пересказом не заменяется."""
@@ -268,7 +288,7 @@ def main():
             # Байтами: вывод — UTF-8 при любой кодировке окружения
             sys.stdout.buffer.write(text.encode("utf-8") + b"\n")
     else:
-        reason = guard(payload, lang) or is_dispatcher(payload) and refusal(payload, lang)
+        reason = guard(payload, lang) or (refusal if is_dispatcher(payload) else item_refusal)(payload, lang)
         if reason:
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",

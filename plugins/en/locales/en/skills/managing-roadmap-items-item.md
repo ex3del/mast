@@ -8,6 +8,8 @@ Read it in full at the start, reread section 3 before closing: the checklist is 
 
 **A number no test checks — a script in the branch.** Time, a share on real data, a live check of the installed build — a number from "Done when" that no test checks, you measure with a script or a live test and put it in the branch outside `docs/roadmap/`, e.g. next to the tests. The `mast merge` reviewer sees the diff without `docs/roadmap/` and turns a number whose method it can't see into a question for the human. The "before" and "after" command is this script.
 
+**A question to the human — as text, not `AskUserQuestion`.** The form stops the work and incoming dispatcher messages, and the human runs several sessions and only sees it after stepping into yours; in an item's worktree the plugin's hook denies it. Ask in a plain message — facts with numbers, 2–3 options, your recommendation — and in a line to the dispatcher (`SendMessage`): the slot `· waiting on human: <question>` in the item's line is set by the dispatcher. No dispatcher — text only. Whatever doesn't depend on the answer, keep doing.
+
 **`STATUS.md` is opened by you, not the dispatcher, and only if at least one of these signs holds:**
 
 1. a plan with several tasks is needed — call `writing-plans`;

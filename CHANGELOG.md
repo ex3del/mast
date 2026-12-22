@@ -19,6 +19,10 @@
 - `mast status` names rules whose files changed after the check date, and `paths:` patterns no file matches — the agent never gets such a rule.
 - The reviewer gets every rule a session would get: `*.py` and `reports/*` now apply in subfolders too, and `paths:` can be comma-separated or in `[…]` — the way Claude Code itself reads them. Such rules used to miss the reviewer.
 
+### Item sessions
+
+- An item session no longer stops at a multiple-choice form: the hook denies `AskUserQuestion` in `.claude/worktrees/X-N/`, as it does for the dispatcher. The session asks as text and in a line to the dispatcher, and keeps doing the work that doesn't depend on the answer. One project had 54 such forms in 11 days, up to 22 in one session. In the main copy and in worktrees with other names forms work as before.
+
 ## 4.0.0 — 2026-09-28
 
 Build 3.3.2 already reached you as a marketplace auto-update, without a changelog: it brought the

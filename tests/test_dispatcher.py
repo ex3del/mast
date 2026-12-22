@@ -137,3 +137,34 @@ def test_причина_на_языке_своего_плагина(tmp_path, pr
     reason = tool(tmp_path, "Edit", proj / "README.md", lang=lang)["permissionDecisionReason"]
     assert f"`{skill}`" in reason
     assert ("основной копии" in reason) == (lang == "ru")
+
+
+# Сессия пункта: форма останавливает и её (A-28)
+
+def ask_from(tmp_path, cwd, lang="ru"):
+    """Причина отказа `AskUserQuestion` сессии с рабочим каталогом `cwd` или None."""
+    got = run({"hook_event_name": "PreToolUse", "session_id": SID, "tool_name": "AskUserQuestion",
+               "tool_input": {"questions": []}, "cwd": str(cwd)}, tmp_path, lang)
+    assert got is None or got["permissionDecision"] == "deny"
+    return got and got["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("lang, said", [("ru", ("сессия пункта", "текстом", "диспетчеру")),
+                                        ("en", ("item session", "as text", "dispatcher"))])
+@pytest.mark.parametrize("inside", ["", "src/api"])
+def test_сессия_пункта_без_модальных_вопросов(tmp_path, proj, lang, said, inside):
+    """Bash с `cd` уводит `cwd` в подкаталог worktree — сессия та же."""
+    reason = ask_from(tmp_path, proj / ".claude/worktrees/A-1" / inside, lang)
+    assert reason and all(x in reason for x in (*said, "`SendMessage`")), reason
+
+
+@pytest.mark.parametrize("cwd", ["", "src", ".claude", ".claude/worktrees", ".claude/worktrees/agent-a1",
+                                 ".claude/worktrees/A-1-old", "A-1"])
+def test_вне_worktree_пункта_вопрос_проходит(tmp_path, proj, cwd):
+    """Основная копия без роли и worktree не пункта: человек сидит в сессии сам."""
+    assert ask_from(tmp_path, proj / cwd) is None
+
+
+def test_диспетчер_в_worktree_получает_свою_причину(tmp_path, proj):
+    start(tmp_path, "mast-dispatch")
+    assert "диспетчер не задаёт" in ask_from(tmp_path, proj / ".claude/worktrees/A-1")
