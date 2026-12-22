@@ -103,11 +103,12 @@ Each document answers its own question, and every fact has one home.
 - `CLAUDE.md` — the project's passport: stack, commands, invariants. It loads into every
   session, so it stays under 200 lines; reference material lives in `docs/`.
 - `.claude/rules/*.md` — agreements about a specific folder: they reach the agent only
-  when it touches those files. To keep a rule from
-  falling behind the code, add `checked: YYYY-MM-DD` to its header next to `paths:` — the day you
-  checked it: `mast merge` updates the date when a branch touched those files and the reviewer
-  confirmed the rule, and `mast status` names a rule whose files changed later. The plugin doesn't
-  touch rules without the field.
+  when it touches those files. To keep a rule from falling behind the code, add
+  `checked: YYYY-MM-DD` to its header next to `paths:` — the day you checked it: `mast merge`
+  updates the date when a branch touched those files and the reviewer confirmed the rule, and
+  `mast status` names a rule whose files changed later. The reviewer compares a rule only with the
+  branch's changes and won't find what was wrong before, so set the first date after reading the
+  rule next to the code. The plugin doesn't touch rules without the field.
 
 A closed item reads top-down exactly as deep as you need: a line in the archive → the
 item's journal → why it was decided that way → the code itself in `git diff`.
