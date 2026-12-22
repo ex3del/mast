@@ -2,6 +2,16 @@
 
 *Read this in Russian: [CHANGELOG.ru.md](CHANGELOG.ru.md)*
 
+## 4.1.0 — upcoming
+
+### Merging
+
+- The review time limit can be changed: `mast merge X-N --review-timeout <seconds>` for one merge, the `MAST_REVIEW_TIMEOUT` environment variable for a machine or a project; without them it is 600 s, as before. Run a limit above 10 minutes as a background command: Bash in Claude Code holds a command no longer than that.
+- A review that didn't fit in the limit is refused with exactly that, the limit in seconds and the diff size in MB, instead of the generic "no review verdict".
+- A diff above 1.5 MB gets a warning before the review starts: it may not fit in the default limit.
+- The reviewer gets the list of the branch's files missing from its diff — `docs/roadmap/` and anything marked `linguist-generated` — and no longer refuses because it can't see them. On a test branch referring to an archived `STATUS.md` it used to refuse 3 times out of 3.
+- A large branch on Windows no longer breaks the merge halfway: the closing commit's message goes in as a file, not as a command-line argument that ran out of length. If the commit fails for another reason, the message stays in the file and the output gives the `git commit -F <file>` command.
+
 ## 4.0.0 — 2026-09-28
 
 Build 3.3.2 already reached you as a marketplace auto-update, without a changelog: it brought the

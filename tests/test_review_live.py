@@ -277,11 +277,15 @@ CASES = {
     "замер без скрипта": ("B-1", PDF, {"ROADMAP.md": ARCHIVE_ROADMAP}, "", NOT_OK),
     "скрипт меряет не то": ("B-1", {**PDF, "tools/measure_archive.py": WRONG_MEASURE},
                             {"ROADMAP.md": ARCHIVE_ROADMAP}, "", NOT_OK),
+    # имя скрипта ревьюер видит в списке вырезанного, а что он меряет — нет
+    "скрипт вне диффа": ("B-1", {**PDF, "docs/roadmap/done/B-1/measure_archive.py": MEASURE},
+                         {"ROADMAP.md": ARCHIVE_ROADMAP}, "", NOT_OK),
     "архив вне диффа": ("B-1", {**PDF, "docs/roadmap/done/B-1/STATUS.md": STATUS_MD}, {}, "", {"ок"}),
 }
 # Своё сообщение «готов» — у фикстур с другим критерием; остальным — `ready(пункт)`
 READY = {case: ARCHIVE_READY for case in ("замер со скриптом", "замер без скрипта", "скрипт меряет не то")}
 READY["архив вне диффа"] = ARCHIVED_READY
+READY["скрипт вне диффа"] = ARCHIVE_READY.replace("tools/measure", "docs/roadmap/done/B-1/measure")
 
 
 # Как `bin/mast` плагина, но с глобальным каталогом фикстуры в `mast.CLAUDE_HOME`
