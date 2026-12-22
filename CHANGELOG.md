@@ -23,7 +23,7 @@
 
 - An item session no longer stops at a multiple-choice form: the hook denies `AskUserQuestion` in `.claude/worktrees/X-N/`, as it does for the dispatcher. The session asks as text and in a line to the dispatcher, and keeps doing the work that doesn't depend on the answer. One project had 54 such forms in 11 days, up to 22 in one session. In the main copy and in worktrees with other names forms work as before.
 - `mast merge` finds a closed item's session whose process has already exited: it prints the command to ask it and keeps its worktree and branch for an hour. It used to say "No item session", and the next command started the cleanup right away.
-- After the hour such a session is removed completely, with its worktree and branch. The cleanup used to hit the exited session's lock and repeat on every command with a git error. The first successful `mast merge` or `mast start` removes what earlier versions left behind.
+- After the hour such a session is removed completely, with its worktree and branch. The cleanup used to hit the exited session's lock and repeat on every command with a git error. The first successful `mast merge` or `mast start` removes closed items' worktrees and branches that got stuck this way on earlier versions.
 - "Session, worktree and branch removed" is printed only when they are; otherwise you get the reason instead.
 
 ### Parallel sessions
