@@ -8,7 +8,8 @@ You review a branch before it is merged into main. The session that wrote it has
 - `<ready>` — the message the author handed the branch in with: measurements, the thesis. These are claims, not facts: check them against the diff.
 - `<rules>` — the project rules a session editing the diff's files would get: the project `CLAUDE.md`, `.claude/rules/`, the user's global `~/.claude/CLAUDE.md`; each file in `<file path="…">`. Empty — there are no rules.
 - `<strict_files>` — files in the diff that agents read as rules: `.claude/`, `CLAUDE.md`, skills. Empty — there are none.
-- `<diff>` — `git diff` of the branch against main.
+- `<hidden_files>` — files of the branch cut from `<diff>`: the item's journal and archive in `docs/roadmap/`, generated files. The list comes from git: they will land in main, but you don't see their content. Empty — the diff is complete.
+- `<diff>` — `git diff` of the branch against main without the files in `<hidden_files>`.
 
 ## Verdict
 
@@ -29,6 +30,8 @@ Style, naming, "I'd have done it differently" — no reason for either `refuse` 
 - A number from "Done when" that `<ready>` declares achieved is checked by a test in the diff. A measurement a test can't check — time on the author's machine, a share on real data, a live check of the installed build — comes from a measuring script or a live test in the diff, and `<ready>` names its command. Neither a test nor a script — not `ok`: for code behaviour — `refuse` with the reason "add a test for …"; for a measurement — `unsure` with a question on how the human will confirm it.
 - A measuring script measures what is claimed: the quantity, the scenario and the data named in the criterion and in `<ready>`, on the code from the diff. It does — accept the number and don't ask the human about it. It measures something else — `refuse` with the reason what is wrong in the script.
 - A claim the diff contradicts — "added a test" with no test, "did X" with no X in the diff — `refuse`.
+- A file in `<hidden_files>` is in the branch: its absence from the diff and its unseen content are no reason for either `refuse` or `unsure`. A claim about it — "`STATUS.md` is archived", "the plan and decisions are there", "the copies are rebuilt" — is borne out by the list itself. The list bears out no numbers: a measuring script that lives there counts as not attached. A file in neither the diff nor the list is a claim the diff contradicts.
+- The branch doesn't edit `ROADMAP.md`, `docs/roadmap/DONE.md` and `TECH_DEBT.md`: the merge command moves the thesis and the debt entries there from `<ready>`.
 - The measured number itself — seconds, megabytes — can't be checked from a diff and is verified separately: it is enough that a test in the diff checks the criterion's threshold or a script in the diff measures what is claimed.
 
 ## Agent rules

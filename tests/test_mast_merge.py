@@ -8,6 +8,8 @@ import datetime
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -114,7 +116,10 @@ def env(tmp_path):
         'if [ "$1" = agents ]; then cat "$FAKE_AGENTS" 2>/dev/null || echo "[]"; exit 0; fi\n'
         # ревьюер: аргументы по строке и вход — в файлы рядом с журналом, ответ — из файла
         'if [ "$1" = -p ]; then\n'
-        '  printf "%s\\n" "$@" > "$FAKE_LOG.args"; cat > "$FAKE_LOG.input"; cat "$FAKE_REVIEW"; exit 0\n'
+        '  printf "%s\\n" "$@" > "$FAKE_LOG.args"; cat > "$FAKE_LOG.input"\n'
+        # медленный ревьюер и то, что `mast` успел напечатать до его вызова
+        '  [ -z "$FAKE_ERR" ] || cp "$FAKE_ERR" "$FAKE_LOG.before"; [ -z "$FAKE_SLEEP" ] || sleep "$FAKE_SLEEP"\n'
+        '  cat "$FAKE_REVIEW"; exit 0\n'
         'fi\n'
         'echo "$@" >> "$FAKE_LOG"\n'
         'if [ "$1" = --bg ]; then\n'
@@ -450,6 +455,28 @@ def test_коммит_закрытия_не_прошёл_не_отказ(p):
     r = p.mast("merge", "B-1", "--no-push")
     assert r.returncode == 1
     assert "ничего не изменено" not in r.stderr and "git commit" in r.stderr, r.stderr
+    # команда из вывода доделывает коммит с тем же телом: сообщение ждёт в файле
+    hook.unlink()
+    p.git(*shlex.split(r.stderr.split("Закоммить: git ")[1]))
+    assert p.git("log", "-1", "--format=%s") == "[B-1] закрыт" and BRIEF in p.git("log", "-1", "--format=%b")
+
+
+def test_сообщение_закрытия_файлом_а_не_аргументом(p, tmp_path):
+    """Список файлов ветки в `-m` на Windows упирался в предел командной строки (WinError 206)
+    уже после мерджа: `ROADMAP.md` и `DONE.md` правлены, коммита нет. Аргументы всех
+    `git commit` считает обёртка в PATH, список в теле коммита — полный."""
+    p.branch("B-1", ({f"reports/{i:04}.txt": "1\n" for i in range(1000)}, ready("B-1")))
+    shim = tmp_path / "fakebin" / "git"
+    shim.write_text('#!/bin/sh\n[ "$1" != commit ] || printf "%s\\n" "$@" | wc -c >> "$FAKE_LOG.commit"\n'
+                    f'exec {shutil.which("git")} "$@"\n')
+    shim.chmod(0o755)
+    r = p.mast("merge", "B-1", "--no-push")
+    assert r.returncode == 0, r.stdout + r.stderr
+    sizes = [int(n) for n in (tmp_path / "claude.log.commit").read_text().split()]
+    print(f"\nаргументы git commit, байт: {sizes}")
+    assert sizes and max(sizes) < 1024, sizes
+    assert "1000 files changed" in p.git("log", "-1", "--format=%b")
+    assert not (p.root / ".git" / "MAST_CLOSE_MSG").exists()
 
 
 def test_после_вливания_линт_без_жалоб(p):
@@ -659,14 +686,89 @@ def test_глобальный_claude_md_без_config_dir_из_home(p, tmp_path)
 
 def test_сгенерированное_ревьюеру_не_идёт(p, tmp_path):
     """Пометка GitHub `linguist-generated` — lock-файлы, сборка: проверять в них нечего,
-    а токенов они съедают много. Пометка бывает и без значения, и `=true`."""
+    а токенов они съедают много. Пометка бывает и без значения, и `=true`. Вырезанное из
+    диффа — и это, и `docs/roadmap/` — названо списком: иначе ревьюер считает файл забытым."""
     p.commit({".gitattributes": "*.lock linguist-generated\ndist/* linguist-generated=true\n"}, "пометки")
-    p.branch("B-1", ({"reports/pdf.py": "РУКАМИ\n", "deps.lock": "ЛОК\n", "dist/app.js": "СБОРКА\n"}, ready("B-1")))
+    p.branch("B-1", ({"reports/pdf.py": "РУКАМИ\n", "deps.lock": "ЛОК\n", "dist/app.js": "СБОРКА\n"}, "[B-1] рендер"),
+             ({"docs/roadmap/done/B-1/журнал.md": "ЖУРНАЛ\n"}, ready("B-1")))
     assert p.mast("merge", "B-1", "--no-push").returncode == 0
     task = (tmp_path / "claude.log.input").read_text(encoding="utf-8")
-    assert "+РУКАМИ" in task
-    for gen in ("ЛОК", "СБОРКА", "deps.lock", "dist/app.js"):
-        assert gen not in task, gen
+    hidden = re.search(r"<hidden_files>\n(.*?)</hidden_files>\n", task, re.S)
+    assert hidden.group(1).split() == ["deps.lock", "dist/app.js", "docs/roadmap/done/B-1/журнал.md"]
+    shown = task.replace(hidden.group(0), "")
+    assert "+РУКАМИ" in shown
+    for gen in ("ЛОК", "СБОРКА", "ЖУРНАЛ", "deps.lock", "dist/app.js", "docs/roadmap"):
+        assert gen not in shown, gen
+
+
+@pytest.mark.parametrize("lang", ["ru", "en"])
+def test_промпт_называет_каждую_часть_входа(p, tmp_path, lang):
+    """Часть входа, о которой промпт молчит, ревьюер толкует сам — так он считал
+    вырезанные файлы забытыми."""
+    p.branch("B-1", ({"reports/pdf.py": "1\n"}, ready("B-1")))
+    assert p.mast("merge", "B-1", "--no-push", lang=lang).returncode == 0
+    tags = re.findall(r"^<(\w+)>$", (tmp_path / "claude.log.input").read_text(encoding="utf-8"), re.M)
+    prompt = (ROOT / f"plugins/{lang}/locales/{lang}/review.md").read_text(encoding="utf-8")
+    assert len(tags) == 6 and [t for t in tags if f"- `<{t}>` — " not in prompt] == []
+
+
+# --- лимит ревью ---
+
+# Как `bin/mast`, но умолчание лимита — 1 с: ждать настоящие 600 с тест не может
+BOOT = ("import sys; sys.path.insert(0, sys.argv[1]); import mast; mast.TIMEOUT = 1; "
+        "sys.argv = ['mast', *sys.argv[2:]]; sys.exit(mast.main())")
+
+
+def late(p, *args, lang="ru", **env):
+    """`mast merge B-1` с ревьюером, который отвечает через 3 с — дольше умолчания."""
+    p.branch("B-1", ({"reports/pdf.py": "1\n" * 5000}, ready("B-1")))
+    return subprocess.run([sys.executable, "-c", BOOT, str(ROOT / "plugins" / lang / "hooks"), lang,
+                           "merge", "B-1", "--no-push", *args], cwd=p.root,
+                          env={**p.env, "FAKE_SLEEP": "3", **env}, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("args, var", [(["--review-timeout", "30"], {}), ([], {"MAST_REVIEW_TIMEOUT": "30"}),
+                                       (["--review-timeout", "30"], {"MAST_REVIEW_TIMEOUT": "1"})])
+def test_лимит_ревью_флагом_и_переменной(p, args, var):
+    """Флаг главнее переменной: она — на машину или проект, он — на одно вливание."""
+    r = late(p, *args, **var)
+    assert r.returncode == 0 and "ревью: ок" in r.stdout, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("lang, needle, general", [
+    ("ru", "ревью не уложилось в 1 с, дифф — 0,02 МБ", "нет вердикта"),
+    ("en", "the review did not fit in 1 s, the diff is 0.02 MB", "no review verdict")])
+def test_тайм_аут_ревью_свой_отказ(p, lang, needle, general):
+    """Общее «нет вердикта ревью» прятало причину в хвосте лога: две попытки по 10 минут впустую."""
+    before = p.state()
+    r = late(p, lang=lang)
+    assert r.returncode == 1 and needle in r.stderr and general not in r.stderr, r.stderr
+    assert "--review-timeout" in r.stderr and "MAST_REVIEW_TIMEOUT" in r.stderr
+    assert (p.head(), p.read("ROADMAP.md")) == before[:2]
+
+
+@pytest.mark.parametrize("args, var", [(["--review-timeout"], {}), (["--review-timeout", "0"], {}),
+                                       (["--review-timeout", "10m"], {}), ([], {"MAST_REVIEW_TIMEOUT": "10m"})])
+def test_лимит_не_число_секунд(p, args, var):
+    p.env = {**p.env, **var}
+    r = p.mast("merge", "B-1", *args)
+    assert r.returncode == 2 and "MAST_REVIEW_TIMEOUT" in r.stderr, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("size, warned", [(1_270_000, False), (1_830_000, True)])
+def test_большой_дифф_предупреждение_до_ревью(p, tmp_path, size, warned):
+    """Дифф 1,27 МБ в лимит укладывался, на 1,83 МБ — 2 тайм-аута из 5. Предупреждение
+    напечатано до вызова ревьюера: заглушка копирует stderr, каким он был в этот момент."""
+    # строка диффа — плюс, 98 символов и перевод строки
+    p.branch("B-1", ({"reports/data.txt": ("x" * 98 + "\n") * (size // 100)}, ready("B-1")))
+    err = tmp_path / "stderr"
+    with open(err, "w") as f:
+        r = subprocess.run([str(BIN["ru"]), "merge", "B-1", "--no-push"], cwd=p.root,
+                           env={**p.env, "FAKE_ERR": str(err)}, stdout=subprocess.PIPE, stderr=f)
+    assert r.returncode == 0, err.read_text(encoding="utf-8")
+    before = (tmp_path / "claude.log.before").read_text(encoding="utf-8")
+    assert ("дифф 1,83 МБ" in before and "600 с" in before and "--review-timeout" in before) == warned, before
+    assert warned or before == ""
 
 
 def test_ревью_отказ_ничего_не_меняет(p, tmp_path):

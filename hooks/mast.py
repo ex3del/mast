@@ -3,13 +3,16 @@
 
   mast start X-N [--model opus|sonnet] [--advisor M] [--force "причина"] [--no-push] ["хвост"]
                                — из основной копии; по умолчанию opus с советником fable
-  mast merge X-N [--no-push]   — из основной копии, на ветке по умолчанию
+  mast merge X-N [--no-push] [--review-timeout <с>]
+                               — из основной копии, на ветке по умолчанию; лимит ревью
+                                 без флага — `MAST_REVIEW_TIMEOUT`, без неё — 600 с
   mast status                  — из любой копии; ничего не меняет
 
 Первым аргументом обёртка `bin/mast` передаёт язык своего плагина (`ru`/`en`).
 Всё проверяется до мерджа, отказ ничего не меняет. Последняя проверка — ревью
 с чистым контекстом (`review.py`): `отказ` — отказ с причинами для сессии,
-`не уверен` — слот «ждёт человека» коммитом, без вердикта — отказ. Ответ человека
+`не уверен` — слот «ждёт человека» коммитом, без вердикта — отказ; дифф, которому
+лимита может не хватить, — предупреждение до ревью. Ответ человека
 `решил человек` вливает без ревьюера, только пока дифф тот же, о котором спрашивали:
 отпечаток диффа — в теле коммита слота. Потом ff-мердж, тезис в
 DONE.md, удаление строки из ROADMAP.md и записи долга — одним коммитом; в его теле и
@@ -47,7 +50,7 @@ from pathlib import Path
 from mast_texts import T
 from plugin_names import PLUGIN
 from prod import patterns
-from review import NoVerdict, ask
+from review import BIG_DIFF, TIMEOUT, NoVerdict, TimedOut, ask
 from roadmap_lint import ITEM, STATUS, WAITING, criterion, detect_lang, lint, parse, ready, split_ledger, waiting
 
 ROADMAP, DONE, DEBT = "ROADMAP.md", "docs/roadmap/DONE.md", "TECH_DEBT.md"
@@ -320,11 +323,13 @@ def memory(tip, files):
     return found
 
 
-def verdict(item, base, tip, body, head, do_push, roadmap, done):
+def verdict(item, base, tip, body, head, do_push, limit, roadmap, done):
     """Ревью с чистым контекстом. `ок` — строка вердикта; `отказ` или нет вердикта — отказ;
     `не уверен` — слот «ждёт человека» коммитом и выход. `решил человек` в ответ на вопрос
     ревью о том же диффе — вливание без ревьюера."""
-    files = git("diff", "--name-only", base, tip).splitlines()
+    # Без quotepath имя не из ASCII пришло бы ревьюеру восьмеричными кодами
+    names = ("-c", "core.quotepath=off", "diff", "--name-only", base, tip)
+    files, shown = git(*names).splitlines(), git(*names, "--", *REVIEWED).splitlines()
     strict = [f for f in files if any(meet(segments(z), f.split("/")) for z in RULE_FILES)]
     # STATUS.md, находки и промежуточные коммиты пункта — его история: до ревьюера не доходит.
     # Строка пункта — задание, сообщение последнего коммита — заявления автора
@@ -338,9 +343,15 @@ def verdict(item, base, tip, body, head, do_push, roadmap, done):
             return say("decided", q=was[0], a=decided.group(1).strip())
     elif WAITING.search(head):
         raise Refusal(say("no_answer", i=item))
+    size = len(diff.encode("utf-8"))
+    slow = {"i": item, "t": limit, "m": f"{size / 1e6:.2f}".replace(".", "," if LANG == "ru" else ".")}
+    if size > BIG_DIFF:
+        print(say("big_diff", **slow), file=sys.stderr, flush=True)
     try:
-        rules = memory(tip, git("diff", "--name-only", base, tip, "--", *REVIEWED).splitlines())
-        v, reasons, question, tokens = ask(LANG, diff, body, git("log", "-1", "--format=%B", tip), rules, strict)
+        v, reasons, question, tokens = ask(LANG, diff, body, git("log", "-1", "--format=%B", tip),
+                                           memory(tip, shown), strict, sorted(set(files) - set(shown)), limit)
+    except TimedOut:
+        raise Refusal(say("timed_out", **slow))
     except NoVerdict as e:
         raise Refusal(say("no_verdict", e=e))
     line, why = say("review", v=say(f"v_{v}"), t=f"{tokens:,}".replace(",", " ")), "; ".join(reasons)
@@ -365,7 +376,7 @@ def verdict(item, base, tip, body, head, do_push, roadmap, done):
                             q=question)] + notes))
 
 
-def close(item, tip, do_push, a):
+def close(item, tip, do_push, limit, a):
     """Отказы и ревью, затем ff-мердж и одна правка трёх файлов одним коммитом. В его теле —
     справка, файлы и команда вопроса к сессии `a`. Возвращает диапазон, вердикт ревью и
     справку с файлами."""
@@ -385,7 +396,7 @@ def close(item, tip, do_push, a):
     errors = [e for e in lint(new_roadmap, new_done, LANG) if e not in old]
     if errors:
         raise Refusal(say("lint", e="; ".join(errors)))
-    review = verdict(item, base, tip, row["body"], row["head"], do_push, roadmap, done)
+    review = verdict(item, base, tip, row["body"], row["head"], do_push, limit, roadmap, done)
 
     git("merge", "-q", "--ff-only", tip)
     changed = [ROADMAP, DONE] + ([DEBT] if debt else [])
@@ -395,12 +406,15 @@ def close(item, tip, do_push, a):
         write(DEBT, (debt_text.rstrip("\n") + "\n\n" if debt_text else "") + debt + "\n")
     # В коммит — команда, которая переживёт уборку сессии: полный sessionId
     ask = [say("resume", c=resume(a))] if a and a.get("sessionId") else []
-    msg = "\n\n".join([say("closed", i=item), review] + tail + told + ask)
+    # Файлом, а не `-m`: список файлов большой ветки не влезает в командную строку Windows
+    msg = git("rev-parse", "--git-path", "MAST_CLOSE_MSG")
+    write(msg, "\n\n".join([say("closed", i=item), review] + tail + told + ask))
     r = run("git", "add", "--", *changed)
-    r = r if r.returncode else run("git", "commit", "-q", "-m", msg, "--", *changed)
+    r = r if r.returncode else run("git", "commit", "-q", "-F", msg, "--", *changed)
     if r.returncode:
         # Мердж уже сделан: не «отказ, ничего не изменено», а выход с тем, что доделать
         sys.exit(say("commit_failed", e=(r.stderr or r.stdout).strip(), m=msg, f=" ".join(changed)))
+    Path(msg).unlink()
     return f"{base[:7]}..{tip[:7]}", review, told
 
 
@@ -541,7 +555,7 @@ def main_copy(cmd):
         raise Refusal(say("no_roadmap"))
 
 
-def merge(item, do_push):
+def merge(item, do_push, limit):
     main_copy("merge")
     row = parse(read(ROADMAP))[0].get(item)
     if not row:
@@ -560,7 +574,7 @@ def merge(item, do_push):
 
     old_head = git("rev-parse", "HEAD")
     a = session(worktree_path(item), agents())
-    span, review, told = close(item, tip, do_push, a)
+    span, review, told = close(item, tip, do_push, limit, a)
     out = [say("merged", i=item, r=span), review] + told + [ask_line(a)]
     # Прод диспетчеру закрыт хуком (`prod.py`): выкладку поручают сессии пункта
     if patterns(Path.cwd()):
@@ -819,6 +833,14 @@ def start_args(args):
     return model, advisor, opts.get("--force"), " ".join(tail).strip()
 
 
+def merge_args(args):
+    """Лимит ревью в секундах: флаг после X-N, `MAST_REVIEW_TIMEOUT`, умолчание; не разобрать — None."""
+    if args and (len(args) != 2 or args[0] != "--review-timeout"):
+        return None
+    limit = args[1] if args else os.environ.get("MAST_REVIEW_TIMEOUT") or str(TIMEOUT)
+    return int(limit) if limit.isdecimal() and int(limit) else None
+
+
 def main():
     global LANG
     args = sys.argv[1:]
@@ -827,7 +849,8 @@ def main():
     args = [a for a in args if a != "--no-push"]
     LANG = lang or detect_lang(read(ROADMAP))
     started = args[:1] == ["start"] and len(args) > 1 and ID.match(args[1]) and start_args(args[2:])
-    if args != ["status"] and not started and (len(args) != 2 or args[0] != "merge" or not ID.match(args[1])):
+    limit = args[:1] == ["merge"] and len(args) > 1 and ID.match(args[1]) and merge_args(args[2:])
+    if args != ["status"] and not started and not limit:
         print(say("usage"), file=sys.stderr)
         return 2
     try:
@@ -836,7 +859,7 @@ def main():
             return 0
         if started:
             return start(args[1], *started, do_push)
-        return merge(args[1], do_push)
+        return merge(args[1], do_push, limit)
     except Refusal as e:
         print(say("refused") + str(e), file=sys.stderr)
         return 1

@@ -2,9 +2,11 @@
 
 T = {
     "usage": ("использование: mast start X-N [--model opus|sonnet] [--advisor M] [--force \"причина\"] "
-              "[--no-push] [\"хвост\"] | mast merge X-N [--no-push] | mast status",
+              "[--no-push] [\"хвост\"] | mast merge X-N [--no-push] [--review-timeout <секунды>] | mast status; "
+              "лимит ревью без флага — MAST_REVIEW_TIMEOUT, целое число секунд",
               "usage: mast start X-N [--model opus|sonnet] [--advisor M] [--force \"reason\"] "
-              "[--no-push] [\"tail\"] | mast merge X-N [--no-push] | mast status"),
+              "[--no-push] [\"tail\"] | mast merge X-N [--no-push] [--review-timeout <seconds>] | mast status; "
+              "without the flag the review limit is MAST_REVIEW_TIMEOUT, a whole number of seconds"),
     "refused": ("Отказ, ничего не изменено: ", "Refused, nothing changed: "),
     "main_copy": ("mast {c} запускается из основной копии, а не из worktree",
                   "mast {c} runs from the main copy, not from a worktree"),
@@ -45,6 +47,18 @@ T = {
     "v_unsure": ("не уверен", "unsure"),
     "review": ("ревью: {v} · {t} токенов", "review: {v} · {t} tokens"),
     "no_verdict": ("нет вердикта ревью — без него не вливаю: {e}", "no review verdict — not merging without one: {e}"),
+    "big_diff": ("{i}: дифф {m} МБ — ревью может не уложиться в {t} с. Лимит — "
+                 "`--review-timeout <с>` или MAST_REVIEW_TIMEOUT; больше 600 с — запускай фоном: "
+                 "Bash держит команду не дольше 10 минут",
+                 "{i}: the diff is {m} MB — the review may not fit in {t} s. The limit is "
+                 "`--review-timeout <s>` or MAST_REVIEW_TIMEOUT; above 600 s run it in the background: "
+                 "Bash holds a command for 10 minutes at most"),
+    "timed_out": ("ревью не уложилось в {t} с, дифф — {m} МБ. Повтори с лимитом больше — "
+                  "`mast merge {i} --review-timeout <с>` или MAST_REVIEW_TIMEOUT; больше 600 с — фоном: "
+                  "Bash держит команду не дольше 10 минут",
+                  "the review did not fit in {t} s, the diff is {m} MB. Retry with a longer limit — "
+                  "`mast merge {i} --review-timeout <s>` or MAST_REVIEW_TIMEOUT; above 600 s in the background: "
+                  "Bash holds a command for 10 minutes at most"),
     "review_refused": ("{r} — {w}\nВерни сессии {i} через SendMessage: «Ревью отказало: {w}. Исправь, сделай "
                        "rebase, прогони весь набор тестов и напиши, что готов»",
                        "{r} — {w}\nSend the {i} session via SendMessage: \"The review refused: {w}. Fix it, "
@@ -65,8 +79,8 @@ T = {
                   "{i} is waiting on human and no answer is recorded — \"merge\" goes in as the slot "
                   "`human decided: <answer>` in place of `waiting on human`"),
     "decided": ("вопрос ревью: {q}\nрешил человек: {a}", "review question: {q}\nhuman decided: {a}"),
-    "commit_failed": ("мердж сделан, файлы записаны, но коммит не прошёл: {e}\nЗакоммить: git commit -m \"{m}\" -- {f}",
-                      "merged and files written, but the commit failed: {e}\nCommit: git commit -m \"{m}\" -- {f}"),
+    "commit_failed": ("мердж сделан, файлы записаны, но коммит не прошёл: {e}\nЗакоммить: git commit -F {m} -- {f}",
+                      "merged and files written, but the commit failed: {e}\nCommit: git commit -F {m} -- {f}"),
     "closed": ("[{i}] закрыт", "[{i}] closed"),
     "merged": ("{i} влит: `{r}`", "{i} merged: `{r}`"),
     "rebase": ("{i}: ветку сдвинул мердж {m} — отправь сессии {i} через SendMessage: «{m} в main. "

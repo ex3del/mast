@@ -1,6 +1,6 @@
 {
   "name": "mast",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Method for Agents, Sessions and Tasks — roadmap items, worktree per item, dispatcher, path-scoped rules",
   "license": "MIT",
   "dependencies": [
