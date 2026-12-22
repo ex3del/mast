@@ -1,4 +1,5 @@
-"""Живая загрузка правила с полем `checked:` (A-31): настоящий `claude -p` читает файл под
+"""Живая загрузка правил (A-31): поле `checked:` не мешает правилу приезжать по `paths:`, а
+`mast` читает шаблоны `paths:` так же, как площадка. Настоящий `claude -p` читает файл под
 `paths:` и файл вне их, загруженные правила — из транскрипта, а не со слов модели.
 
 Обычный `pytest` файл пропускает: платно (два коротких вызова на `sonnet`).
@@ -12,14 +13,17 @@ from pathlib import Path
 
 import pytest
 
+from test_mast_merge import mast
+
 pytestmark = pytest.mark.skipif(not os.environ.get("MAST_LIVE"), reason="живой замер: MAST_LIVE=1")
 
-RULE = '---\n{date}paths:\n  - "reports/**"\n---\n\n# Отчёты\n\n- Рендер — пакетами.\n'
-FILES = {
-    ".claude/rules/dated.md": RULE.format(date="checked: 2026-12-22\n"),
-    ".claude/rules/plain.md": RULE.format(date=""),
-    "reports/pdf.py": "BATCH = 100\n",
-    "csv/report.py": "SEP = ';'\n",
+INSIDE, OUTSIDE = "reports/deep/pdf.py", "csv/report.py"
+# Имя правила → шапка; ни один шаблон не задевает OUTSIDE
+RULES = {
+    "dated": 'checked: 2026-12-22\npaths:\n  - "reports/**"', "plain": 'paths:\n  - "reports/**"',
+    "name": "paths: pdf.py", "root": "paths: /pdf.py", "folder": "paths: reports", "deep-folder": "paths: deep",
+    "part": "paths: deep/*.py", "star": "paths: reports/*", "braces": "paths: reports/**/*.{py,md}",
+    "comma": "paths: xlsx/**, reports/**", "flow": 'paths: ["xlsx/**", "reports/**"]', "other": "paths: xlsx/**",
 }
 
 
@@ -38,10 +42,14 @@ def loaded(root, rel):
     return found
 
 
-def test_правило_с_checked_грузится_по_paths(tmp_path):
+def test_правила_грузятся_как_их_читает_mast(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    for rel, text in FILES.items():
+    rules = {f".claude/rules/{name}.md": f"---\n{front}\n---\n\n# {name}\n\n- Правило {name}.\n"
+             for name, front in RULES.items()}
+    for rel, text in {**rules, INSIDE: "BATCH = 100\n", OUTSIDE: "SEP = ';'\n"}.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text, encoding="utf-8")
-    assert loaded(tmp_path, "reports/pdf.py") == {"dated.md", "plain.md"}
-    assert loaded(tmp_path, "csv/report.py") == set()
+    want = {Path(rel).name for rel, text in rules.items() if mast.touches(mast.rule_paths(text), [INSIDE])}
+    assert {"dated.md", "plain.md"} <= want and not {"root.md", "part.md", "other.md"} & want
+    assert loaded(tmp_path, INSIDE) == want
+    assert loaded(tmp_path, OUTSIDE) == set()

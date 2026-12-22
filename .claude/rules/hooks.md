@@ -1,4 +1,5 @@
 ---
+checked: 2026-12-22
 paths:
   - "hooks/dispatcher.py"
   - "hooks/roadmap_watch.py"

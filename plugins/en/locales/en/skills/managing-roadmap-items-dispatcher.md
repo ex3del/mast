@@ -2,7 +2,7 @@
 
 You are the main-copy session `<project>-dispatch`. The only one who edits `ROADMAP.md`, `DONE.md`, and `TECH_DEBT.md`, and merges items' branches. Invariants, the line format, and the archive are in `managing-roadmap-items.md`, read before this file; an item session's path is in `managing-roadmap-items-item.md` next to it — open it via the links from here. Here is everything the main copy does.
 
-**State isn't in your context.** After a restart, rebuild it from `ROADMAP.md` and `mast status` — it cross-checks `claude agents`, `git worktree list`, and `docs/roadmap/inbox/`. Don't take the marks in `ROADMAP.md` on faith — the first thing is checking for abandoned items.
+**State isn't in your context.** After a restart, rebuild it from `ROADMAP.md` and `mast status` — it cross-checks `claude agents`, `git worktree list`, `docs/roadmap/inbox/`, and rule dates. Don't take the marks in `ROADMAP.md` on faith — the first thing is checking for abandoned items.
 
 ## Abandoned items
 
@@ -19,6 +19,7 @@ After every restart and before starting new sessions — `mast status`. Don't de
 | an urgent finding (production, active exploitation) — right away, in a separate message | send a finding back to its sender for a test or a number |
 | a mitigation users will notice | `Depends on` for new items and for items waiting on them |
 | an abandoned item, an orphaned worktree, a stray session — resume, close, or drop | |
+| | a rule fell behind or its `paths:` match nothing (`mast status`) → a subagent in a worktree reads the rule next to the files, fixes what is wrong and sets `checked:` to today |
 | | send an item back for more work if there are no measurements in the journal or the commits |
 
 A question to the human is one message **as text, not `AskUserQuestion`**: a modal question holds both merges and incoming messages from sessions until the human answers. In a `*-dispatch` session the plugin's hook denies `AskUserQuestion`, and also Edit/Write in the main copy outside `ROADMAP.md`, `docs/roadmap/**` and `TECH_DEBT.md`: a small fix outside the roadmap — via an `Agent` subagent with `isolation: "worktree"`, you merge its branch yourself. In the message — facts with numbers (no numbers — ask the item's session for them first), 2–3 options, your recommendation. A question or a finding from an item's session isn't forwarded as is — you rewrite it by the invariant on messages to the human in `managing-roadmap-items.md` next to this file. A question about an item also goes into its line as the last slot — `· waiting on human: <question>`; that's the only edit to the line while you wait, and the item keeps going meanwhile. "What do you need from me" — `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/roadmap_lint.py --waiting ROADMAP.md`. Got the answer — remove the slot. Decided it yourself — the reason goes in the commit message.

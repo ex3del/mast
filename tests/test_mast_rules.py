@@ -27,7 +27,7 @@ def p(tmp_path, env):  # noqa: F811
 # --- шаблоны `paths:` ---
 
 @pytest.mark.parametrize("pattern, hit", [
-    # живая проба 22.12: правило с шаблоном и Read файла reports/deep/pdf.py, Claude Code 2.1.355
+    # с площадкой сверяет живой `test_rules_live.py`; 22.12, Claude Code 2.1.355 — совпало
     ("*.py", True), ("/*.py", False), ("reports", True), ("deep", True), ("deep/*.py", False),
     ("reports/*", True), ("reports/**", True), ("reports/**/*.{py,md}", True), ("csv/**", False),
 ])
