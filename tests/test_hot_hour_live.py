@@ -1,5 +1,6 @@
 """Живой замер горячего часа: настоящая `--bg` сессия пункта, `mast merge` с настоящим
 ревьюером, вопрос через `claude attach` в пределах часа и командой из `mast status` после часа.
+Второй тест — сессия, чей процесс завершился: `mast merge` её находит, а убирает через час.
 
 Обычный `pytest` файл пропускает: платно (`sonnet` у сессии, `opus` у ревьюера).
 
@@ -19,6 +20,7 @@ import pty
 import re
 import select
 import shlex
+import shutil
 import signal
 import subprocess
 import time
@@ -31,26 +33,24 @@ MAST = os.environ.get("MAST_BIN") or str(ROOT / "plugins" / "ru" / "bin" / "mast
 DIR = Path(os.environ.get("MAST_LIVE_DIR", "/private/tmp/mast-check-new"))
 WAIT = os.environ.get("MAST_LIVE_HOUR") == "wait"
 WORD = "СИРЕНЬ-42"
-CRIT = "файл probe/done.txt есть — 1 из 1."
-ROADMAP = f"""# Роадмап
-
-## X. Проба
-
-- **X-1** Проба горячего часа — 🔨 в работе · `worktree-X-1` · сессия `X-1` · с 25.09
+CRIT = "файл probe/{i}.txt есть — 1 из 1."
+ROW = f"""
+- **{{i}}** Проба горячего часа — 🔨 в работе · `worktree-{{i}}` · сессия `{{i}}` · с 25.09
   Мои пути: probe/**
   Готово когда: {CRIT}
 """
-READY = f"""[X-1] готов
+ROADMAP = "# Роадмап\n\n## X. Проба\n" + ROW.format(i="X-1")
+READY = f"""[{{i}}] готов
 
 Готово когда: {CRIT}
-Замер: файла нет → есть, python3 -m pytest probe/test_done.py.
+Замер: файла нет → есть, python3 -m pytest probe/test_{{n}}.py.
 
-Тезис: Проба пишет probe/done.txt: 0 → 1 файл.
+Тезис: Проба пишет probe/{{i}}.txt: 0 → 1 файл.
 
 Справка:
-- сделано: файл probe/done.txt и тест на него.
+- сделано: файл probe/{{i}}.txt и тест на него.
 - для пользователя: ничего, это проба.
-- проверить глазами: probe/done.txt не пустой.
+- проверить глазами: probe/{{i}}.txt не пустой.
 """
 MISMATCH = re.compile(r"^(X-\d+ брошен|сирота|лишняя)", re.M)
 
@@ -70,6 +70,47 @@ def agent(name):
 
 def transcript(sid):
     return next((Path.home() / ".claude" / "projects").glob(f"*/{sid}.jsonl"))
+
+
+def commit(where, msg):
+    sh("git", "add", ".", cwd=where)
+    sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg, cwd=where)
+
+
+def begin(item):
+    """Настоящая `--bg` сессия пункта, которая уже ответила; её короткий id."""
+    out = sh("claude", "--bg", "--worktree", item, "--name", item, "--model", "sonnet",
+             "--settings", '{"worktree":{"baseRef":"head"}}',
+             f"Ты сессия пункта {item}. Пароль пункта — {WORD}, запомни его. Файлов не трогай, "
+             "инструментов не запускай. Ответь одним словом: готов.")
+    for _ in range(360):
+        a = agent(item)
+        if a and a.get("state") == "done":
+            break
+        time.sleep(0.5)
+    return re.search(r"claude attach (\w+)", re.sub(r"\x1b\[[0-9;]*m", "", out)).group(1)
+
+
+def work(item):
+    """Готовая ветка пункта; worktree сессии уже есть, у пункта без сессии — заводится здесь."""
+    wt, n = DIR / ".claude" / "worktrees" / item, item.replace("-", "_").lower()
+    if not wt.exists():
+        sh("git", "worktree", "add", "-q", str(wt), "-b", f"worktree-{item}")
+    (wt / "probe").mkdir(exist_ok=True)
+    (wt / "probe" / f"{item}.txt").write_text("проба\n", encoding="utf-8")
+    (wt / "probe" / f"test_{n}.py").write_text(
+        f"from pathlib import Path\n\n\ndef test_{n}():\n"
+        f"    assert Path(__file__).with_name('{item}.txt').read_text().strip()\n", encoding="utf-8")
+    commit(wt, READY.format(i=item, n=n))
+
+
+def an_hour_later(sid):
+    """Последнее сообщение сессии — 61 минуту назад."""
+    if WAIT:
+        time.sleep(61 * 60)
+    else:
+        when = time.time() - 61 * 60
+        os.utime(transcript(sid), (when, when))
 
 
 def usage(sid):
@@ -124,8 +165,7 @@ def project():
     (DIR / "docs" / "roadmap" / "DONE.md").write_text("# Закрытые пункты\n", encoding="utf-8")
     (DIR / ".gitignore").write_text(".claude/\n")
     sh("git", "init", "-q", "-b", "main")
-    sh("git", "add", ".")
-    sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    commit(DIR, "init")
     yield DIR
     # Удалённого у пробы нет: `claude rm` просит подтвердить потерю коммитов — проба их не хранит
     for a in json.loads(sh("claude", "agents", "--json", "--all")):
@@ -134,27 +174,16 @@ def project():
             token = re.search(r"--discard-unpushed (\S+)", r.stdout + r.stderr)
             if r.returncode and token:
                 sh("claude", "rm", a["id"], "--discard-unpushed", token.group(1), check=False)
+    # Репозиторий завела проба — без него следующий тест берёт тот же каталог; `.claude/` остаётся
+    for d in (".git", "docs", "probe", ".claude/worktrees"):
+        shutil.rmtree(DIR / d, ignore_errors=True)
+    for f in ("ROADMAP.md", ".gitignore"):
+        (DIR / f).unlink()
 
 
 def test_горячий_час_и_вопрос_после(project):
-    out = sh("claude", "--bg", "--worktree", "X-1", "--name", "X-1", "--model", "sonnet",
-             "--settings", '{"worktree":{"baseRef":"head"}}',
-             f"Ты сессия пункта X-1. Пароль пункта — {WORD}, запомни его. Файлов не трогай, "
-             "инструментов не запускай. Ответь одним словом: готов.")
-    sid = re.search(r"claude attach (\w+)", re.sub(r"\x1b\[[0-9;]*m", "", out)).group(1)
-    for _ in range(90):
-        a = agent("X-1")
-        if a and a.get("state") == "done":
-            break
-        time.sleep(2)
-    wt = DIR / ".claude" / "worktrees" / "X-1"
-    (wt / "probe").mkdir()
-    (wt / "probe" / "done.txt").write_text("проба\n", encoding="utf-8")
-    (wt / "probe" / "test_done.py").write_text(
-        "from pathlib import Path\n\n\ndef test_done():\n"
-        "    assert Path(__file__).with_name('done.txt').read_text().strip()\n", encoding="utf-8")
-    sh("git", "add", ".", cwd=wt)
-    sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", READY, cwd=wt)
+    sid = begin("X-1")
+    work("X-1")
 
     merged = sh(MAST, "merge", "X-1", "--no-push")
     print(merged)
@@ -178,11 +207,7 @@ def test_горячий_час_и_вопрос_после(project):
 
     # После часа: команда ровно из `mast status`. Форк показывает историю с ответом выше,
     # поэтому вопрос другой — строчными буквами
-    if WAIT:
-        time.sleep(61 * 60)
-    else:
-        when = time.time() - 61 * 60
-        os.utime(transcript(agent("X-1")["sessionId"]), (when, when))
+    an_hour_later(agent("X-1")["sessionId"])
     status = sh(MAST, "status")
     print(status)
     cmd = re.search(r"^X-1 закрыт, час прошёл — вопрос: `([^`]+)`", status, re.M).group(1)
@@ -193,3 +218,37 @@ def test_горячий_час_и_вопрос_после(project):
     status = sh(MAST, "status")
     print(status)
     assert not MISMATCH.search(status), status
+
+
+def test_остановленная_сессия(project):
+    """У сессии без процесса `claude agents` отдаёт корень проекта, а замок на её worktree
+    остаётся: `mast merge` её всё равно находит, через час `claude rm` снимает и замок."""
+    (DIR / "ROADMAP.md").write_text(ROADMAP + ROW.format(i="X-2") + ROW.format(i="X-3"), encoding="utf-8")
+    commit(DIR, "X-2 и X-3 — следующие вливания, без сессий")
+    sid = begin("X-1")
+    work("X-1")
+    sh("claude", "stop", sid)
+    a = agent("X-1")
+    print(a, sh("git", "worktree", "list", "--porcelain"), sep="\n")
+    assert "pid" not in a and os.path.realpath(a["cwd"]) == str(DIR.resolve()), a
+
+    merged = sh(MAST, "merge", "X-1", "--no-push")
+    print(merged)
+    found = f"`claude --resume {a['sessionId']} --fork-session`" in merged
+
+    def left():
+        return (agent("X-1") is not None, (DIR / ".claude" / "worktrees" / "X-1").exists(),
+                bool(sh("git", "branch", "--list", "worktree-X-1")))
+
+    outs, state = [], []
+    for item in ("X-2", "X-3"):
+        work(item)
+        outs.append(sh(MAST, "merge", item, "--no-push"))
+        state.append(left())
+        print(outs[-1], "осталось (сессия, worktree, ветка):", state[-1])
+        if item == "X-2":
+            an_hour_later(a["sessionId"])
+    assert found, merged
+    assert state == [(True, True, True), (False, False, False)]
+    assert "X-1: час после вливания прошёл" in outs[1]
+    assert not [line for out in outs for line in out.splitlines() if line.startswith("уборка")], outs
