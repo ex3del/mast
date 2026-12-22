@@ -2,7 +2,7 @@
 
 *English version: [CHANGELOG.md](CHANGELOG.md)*
 
-## 4.1.0 — готовится
+## 4.1.0 — 2026-12-22
 
 ### Вливание
 

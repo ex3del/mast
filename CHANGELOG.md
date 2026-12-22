@@ -2,7 +2,7 @@
 
 *Read this in Russian: [CHANGELOG.ru.md](CHANGELOG.ru.md)*
 
-## 4.1.0 — upcoming
+## 4.1.0 — 2026-12-22
 
 ### Merging
 
