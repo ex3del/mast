@@ -117,3 +117,11 @@ def test_уборка_не_удалась_не_названа_сделанной
     assert "уборка B-1: claude rm abcd1234: The worktree has uncommitted changes" in out, out
     assert "час после вливания прошёл" not in out and "fatal" not in out, out
     assert left(p) == (True, True)
+
+
+def test_status_даёт_команду_вопроса(p, tmp_path):
+    agents(p, tmp_path, stopped(p.root))
+    merge(p, "B-1")
+    out = p.mast("status").stdout
+    line = next(line for line in out.splitlines() if line.startswith("B-1 закрыт, сессия остановлена"))
+    assert f"claude --resume {SID} --fork-session" in line and "claude rm abcd1234" in line, out

@@ -114,9 +114,9 @@ def an_hour_later(sid):
 
 
 def usage(sid):
-    """usage последнего ответа сессии из её транскрипта."""
+    """usage ответов сессии по порядку; один ответ в транскрипте — несколько записей с общим id."""
     entries = [json.loads(line) for line in transcript(sid).read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [e["message"]["usage"] for e in entries if e.get("type") == "assistant"][-1]
+    return list({e["message"]["id"]: e["message"]["usage"] for e in entries if e.get("type") == "assistant"}.values())
 
 
 def drive(cmd, question, expect, leave, timeout=120):
@@ -196,14 +196,21 @@ def test_горячий_час_и_вопрос_после(project):
 
     # В пределах часа: вопрос через attach читается из кэша. На экране ждём фрагмент:
     # модель может переставить цифры, а буквы задом наперёд — только из ответа
-    word = "ЬНЕРИС"
+    word, full = "ЬНЕРИС", agent("X-1")["sessionId"]
+    before = usage(full)
     screen = drive(["claude", "attach", sid], "Напиши пароль пункта задом наперёд, одним словом.", word, b"\x1a")
-    u = usage(agent("X-1")["sessionId"])
-    context = u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"]
-    print(f"attach: кэш {u['cache_read_input_tokens']} из {context} "
-          f"({u['cache_read_input_tokens'] / context:.1%})")
     assert word in screen, screen[-2000:]
-    assert u["cache_read_input_tokens"] >= 0.9 * context
+    # На экране ответ раньше, чем в транскрипте
+    for _ in range(60):
+        if len(usage(full)) > len(before):
+            break
+        time.sleep(0.5)
+    # Доля — от контекста прошлого хода: MCP-серверы, подключившиеся после него, дописывают в новый
+    # ход свои описания, до 15 тысяч токенов, и к кэшу сессии они не относятся
+    context = sum(before[-1][k] for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    hit = usage(full)[len(before)]["cache_read_input_tokens"]
+    print(f"attach: кэш {hit} из {context} ({hit / context:.1%})")
+    assert hit >= 0.9 * context
 
     # После часа: команда ровно из `mast status`. Форк показывает историю с ответом выше,
     # поэтому вопрос другой — строчными буквами

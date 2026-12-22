@@ -489,10 +489,12 @@ def agents():
         return None
 
 
-def session(path, listed):
-    """Сессия из `listed`, чей cwd — worktree пункта: живая раньше, свежая раньше; нет — None."""
-    real = os.path.realpath(path)
-    own = sorted((a for a in listed or [] if os.path.realpath(a.get("cwd") or "/") == real),
+def session(item, listed):
+    """Сессия пункта из `listed`: её cwd — worktree пункта, а у остановленной — корень проекта, и
+    узнаётся она по имени. Живая раньше, свежая раньше; нет — None."""
+    wt, root = os.path.realpath(worktree_path(item)), os.path.realpath(os.getcwd())
+    own = sorted((a for a in listed or [] if (cwd := os.path.realpath(a.get("cwd") or "/")) == wt
+                  or cwd == root and a.get("name") == item and not alive(a)),
                  key=lambda a: (not alive(a), -a.get("startedAt", 0)))
     return own[0] if own else None
 
@@ -541,7 +543,7 @@ def closed_items():
 
 def closed_trees(listed):
     """[(пункт, его сессия или None)] — закрытые пункты, чей worktree ещё на месте."""
-    return [(i, session(worktree_path(i), listed)) for i in sorted(item_trees() & closed_items())]
+    return [(i, session(i, listed)) for i in sorted(item_trees() & closed_items())]
 
 
 def sweep(merged=None):
@@ -551,7 +553,7 @@ def sweep(merged=None):
     # Без списка сессий час не проверить — не убираем вслепую
     for item, a in closed_trees(listed) if listed is not None else []:
         if item != merged and last_message(a) + HOUR < time.time():
-            notes += [say("swept", i=item)] + [say("cleanup", i=item, w=n) for n in cleanup(item, a)]
+            notes += [say("cleanup", i=item, w=n) for n in cleanup(item, a)] or [say("swept", i=item)]
     return notes
 
 
@@ -567,7 +569,8 @@ def cleanup(item, a):
                 and not run("git", "-C", str(path), "status", "--porcelain").stdout.strip()):
             r = run("claude", "rm", a["id"], "--discard-unpushed", token.group(1))
         if r.returncode:
-            notes.append(f"claude rm {a['id']}: {(r.stderr or r.stdout).strip()}")
+            # Сессия осталась — и worktree с веткой при ней: под её замком git всё равно откажет
+            return [f"claude rm {a['id']}: {(r.stderr or r.stdout).strip()}"]
     listed = [os.path.realpath(line[9:]) for line in git("worktree", "list", "--porcelain").splitlines()
               if line.startswith("worktree ")]
     if os.path.realpath(path) in listed:
@@ -630,7 +633,7 @@ def merge(item, do_push, limit):
         raise Refusal(say("not_ff", b=branch))
 
     old_head = git("rev-parse", "HEAD")
-    a = session(worktree_path(item), agents())
+    a = session(item, agents())
     span, review, told = close(item, tip, do_push, limit, a)
     out = [say("merged", i=item, r=span), review] + told + [ask_line(a)]
     # Прод диспетчеру закрыт хуком (`prod.py`): выкладку поручают сессии пункта
