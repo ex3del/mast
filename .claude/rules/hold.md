@@ -2,6 +2,9 @@
 checked: 2026-12-22
 paths:
   - "hooks/hold.py"
+  - "hooks/mast.py"
+  - "hooks/mast_texts.py"
+  - "plugins/*/locales/*/skills/managing-roadmap-items-item.md"
   - "tests/test_hold.py"
   - "tests/test_hold_live.py"
 ---

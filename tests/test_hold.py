@@ -212,6 +212,19 @@ def test_отказы(p):
     assert r.returncode == 1 and "CLAUDE_CODE_SESSION_ID" in r.stderr, r.stderr
 
 
+def test_запись_упавшей_снимает_и_человек_из_терминала(p):
+    """Без сессии Claude: чья запись — сказано именем. Свою без имени — отказ, она неизвестна."""
+    p.sessions("A-3", "A-5")
+    p.call("A-3", "hold", RES, "30", "миграции")
+    p.call("A-5", "hold", RES, "20", "замер")
+    p.sessions("A-5", dead=["A-3"])
+    env = {k: v for k, v in p.env.items() if k != "CLAUDE_CODE_SESSION_ID"}
+    r = subprocess.run([str(BIN["ru"]), "free", RES], cwd=p.root, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "CLAUDE_CODE_SESSION_ID" in r.stderr, r.stderr
+    r = subprocess.run([str(BIN["ru"]), "free", RES, "A-3"], cwd=p.root, env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and "Следующий — `A-5`" in r.stdout and p.rows() == 1, r.stdout + r.stderr
+
+
 @pytest.mark.parametrize("args", [("hold", RES), ("hold", RES, "полчаса", "зачем"), ("hold", RES, "0", "зачем"),
                                   ("hold", RES, "30", " "), ("free",), ("free", RES, "A-3", "ещё")])
 def test_не_разобрать_подсказка(p, args):

@@ -799,9 +799,10 @@ def live(listed):
 
 
 def share(cmd, args):
-    """`mast hold` и `mast free` — из любой копии, от имени сессии, которая их зовёт."""
+    """`mast hold` и `mast free` — из любой копии, от имени сессии, которая их зовёт. Запись
+    упавшей, по имени, снимает и человек из терминала: чья она, известно без сессии."""
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    if not me:
+    if not me and (cmd == "hold" or not args[1]):
         raise Refusal(say("no_sid", c=cmd))
     call = hold.hold if cmd == "hold" else hold.free
     try:
