@@ -7,7 +7,8 @@
 порядок в паре случайный. Два входа, как на каждом вызове инструмента в проекте с
 `ROADMAP.md`: PostToolUse обычного Bash (`ls`) в `roadmap_watch.py` — отпечаток роадмапа уже
 записан, — и PreToolUse Edit обычного файла в `dispatcher.py` у сессии без роли. python3 из
-PATH, как у площадки.
+PATH, как у площадки. И четыре git-команды замка основной копии (A-29) — PreToolUse и PostToolUse
+подряд, как их платит одна команда, с настоящим `claude` из PATH.
 Абсолютное время зависит от машины, сравнивается разница медиан (правило `.claude/rules/hooks.md`).
 
 `--mix` (A-26) — среднее на вызов Bash у сессии без роли по смеси команд: файл фикстуры
@@ -81,6 +82,10 @@ def commands(path):
     return out
 
 
+# Команды, перед которыми хук ищет в `claude agents` соседнюю сессию (A-29)
+GIT = ("git commit -m x", "git stash", "git checkout -b x", "git rebase main")
+
+
 def run(python, hook, payload, env, k):
     """Стена k одновременных запусков хука, мс: площадка зовёт совпавшие обработчики разом."""
     t = time.perf_counter()
@@ -123,6 +128,8 @@ def main():
         project = tmp / "project"
         project.mkdir()
         (project / "ROADMAP.md").write_text("# ROADMAP\n", encoding="utf-8")
+        for a in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(project), *a], check=True)
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), "CLAUDE_PLUGIN_DATA": str(tmp / "data")}
         env.pop("MAST_ROLE", None)
         common = {"session_id": "s", "transcript_path": str(tmp / "s.jsonl"), "cwd": str(project)}
@@ -136,19 +143,24 @@ def main():
         pre = json.dumps({**common, "hook_event_name": "PreToolUse", "tool_name": "Bash",
                           "tool_input": {"command": "ssh train-box uptime"}}).encode()
         parallel = sorted({k for s in shares.values() for k in s if k})
-        times = {(c, v): [] for c in [*cases, *parallel] for v in ("прежний", "текущий")}
+        times = {(c, v): [] for c in [*cases, *GIT, *parallel] for v in ("прежний", "текущий")}
         for i in range(n + 10):
-            for case in [*cases, *parallel]:
-                script = "roadmap_watch.py" if case in parallel else case.split(",")[0]
+            for case in [*cases, *GIT, *parallel]:
+                script = "roadmap_watch.py" if case in parallel or case in GIT else case.split(",")[0]
                 pair = [("прежний", old / script), ("текущий", ROOT / "hooks" / script)]
                 random.shuffle(pair)  # первый в паре стабильно медленнее на ~0,2 мс
                 for version, hook in pair:
-                    payload = pre if case in parallel else json.dumps(cases[case]).encode()
-                    ms = run(python, hook, payload, env, case if case in parallel else 1)
+                    if case in GIT:
+                        ms = sum(run(python, hook, json.dumps({**common, "hook_event_name": event, "tool_name": "Bash",
+                                                               "tool_input": {"command": case}}).encode(), env, 1)
+                                 for event in ("PreToolUse", "PostToolUse"))
+                    else:
+                        payload = pre if case in parallel else json.dumps(cases[case]).encode()
+                        ms = run(python, hook, payload, env, case if case in parallel else 1)
                     if i >= 10:  # первые 10 — прогрев
                         times[case, version].append(ms)
     med = {key: statistics.median(v) for key, v in times.items()}
-    for case in cases:
+    for case in [*cases, *GIT]:
         a, b = med[case, "прежний"], med[case, "текущий"]
         print(f"{case}: прежний ({rev}) {a:.2f} мс, текущий {b:.2f} мс, разница {b - a:+.2f} мс, N={n}")
     for k in parallel:
