@@ -4,6 +4,8 @@ paths:
   - "hooks/review.py"
   - "hooks/mast.py"
   - "plugins/*/locales/*/review.md"
+  - "tests/test_review_live.py"
+  - "tests/test_rules_live.py"
 ---
 
 # Ревьюер `mast merge`
