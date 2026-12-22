@@ -307,10 +307,11 @@ Claude Code проверяется, в `CLAUDE.md` и `.claude/mast.md` пише
 | [`hooks/mast.py`](hooks/mast.py) | `mast start X-N` — запуск пункта одной командой: отказы на неготовый пункт, пересечение путей, `sonnet` на opus-зоне, `fable` у `sonnet`; строка «в работе» коммитом, фоновая сессия, `claude attach <id>`. `mast merge X-N` — вливание ветки пункта одной командой: проверки, ревью с чистым контекстом, тезис в `DONE.md`, строка из `ROADMAP.md`, дата сверки в правилах с `checked:`, справка сессии с файлами и командой вопроса к ней, уборка закрытых пунктов через час, текст «сделай rebase» для веток, которые сдвинул мердж. `mast status` — сверка сессий, пунктов «в работе» и worktree: брошенные, сироты, лишние, тихие сессии, закрытые с живой сессией, `ждёт человека`, `inbox/`, правила, чьи файлы менялись после даты `checked:`, и `paths:`, под которые не подходит ни один файл; ничего не меняет. Тексты вывода — в [`hooks/mast_texts.py`](hooks/mast_texts.py) |
 | [`bin/mast`](plugins/ru/bin/mast) | обёртка: площадка кладёт `bin/` плагина в `PATH` Bash-инструмента, и `mast` — голая команда |
 | [`hooks/restart.py`](hooks/restart.py) | после `mast merge` (через `roadmap_watch.py`) подсказывает диспетчеру с контекстом больше порога перезапуск — `/clear`; порог — `Порог перезапуска` в `.claude/mast.md`, без него 500 тыс. токенов |
+| [`hooks/neighbour.py`](hooks/neighbour.py) | перед `git commit`, `stash`, `checkout`, `rebase` (через `roadmap_watch.py`) отклоняет команду, пока в той же копии работает другая сессия из `claude agents`, и называет её имя; после договорённости пропускает отметка `MAST_AGREED=<начало её sessionId>` перед `git` |
 | [`hooks/prod.py`](hooks/prod.py) | перед командой внешнего инструмента (`ssh`, `aws`, `docker`, `curl`, `bash`…; через `roadmap_watch.py`) отклоняет у основного потока `<проект>-dispatch` прод-команду — базовый список и шаблоны `Прод:` из `.claude/mast.md`; субагенты диспетчера и сессии пунктов проходят |
 | [`hooks/review.py`](hooks/review.py) | ревьюер для `mast merge`: `claude -p` в безопасном режиме без инструментов, на входе дифф, список вырезанных из него файлов, строка пункта, сообщение «готов» и правила проекта — `CLAUDE.md`, `.claude/rules/` по путям диффа, глобальный `CLAUDE.md`; лимит — 600 с, меняют `--review-timeout` и `MAST_REVIEW_TIMEOUT`; промпт — [`review.md`](plugins/ru/locales/ru/review.md), ответ — JSON `ok` / `refuse` / `unsure` |
 | [`hooks/roadmap_lint.py`](hooks/roadmap_lint.py) | ловит нарушения формата роадмапа и архива сразу после правки; с `--ready` — список пунктов, готовых к взятию; с `--waiting` — пункты, ждущие вашего ответа |
-| [`hooks/roadmap_watch.py`](hooks/roadmap_watch.py) | быстрый вход Bash-хуков: после команды — линт, если `ROADMAP.md` или `DONE.md` изменились; перед git-командой — защиты коммита и `git merge` ветки пункта; после `mast merge` — подсказка перезапуска (`restart.py`); у основного потока диспетчера — отказ на прод-команду (`prod.py`) |
+| [`hooks/roadmap_watch.py`](hooks/roadmap_watch.py) | быстрый вход Bash-хуков: после команды — линт, если `ROADMAP.md` или `DONE.md` изменились; перед git-командой — защиты коммита и `git merge` ветки пункта, замок копии, где работает другая сессия (`neighbour.py`); после `mast merge` — подсказка перезапуска (`restart.py`); у основного потока диспетчера — отказ на прод-команду (`prod.py`) |
 | [`hooks/plugin_names.py`](hooks/plugin_names.py) | имя плагина по языку — для ссылок, которые печатают хуки |
 | [`.mcp.json`](plugins/ru/.mcp.json) | MCP-сервер Context7 |
 | [`plugin.json`](plugins/ru/.claude-plugin/plugin.json) | манифест: версия, зависимость от `superpowers`, настройки `always_core` и `context7_key` |
@@ -341,6 +342,9 @@ Claude Code проверяется, в `CLAUDE.md` и `.claude/mast.md` пише
   `rsync`, `aws`, `mc`, `rclone`, `lakectl`, `clearml*`, `kubectl`, `dvc`, `docker`, `curl`,
   `bash` или `sh`: свой скрипт проекта (`python scripts/…`, `DOCKER_CONTEXT=… python3 …`) и
   обёртки `timeout ssh`, `env … docker` он не видит.
+- Замок копии видит только сессии этой машины и только `git commit`, `stash`, `checkout` и
+  `rebase`, которые сессия запускает сама: `git push`, `switch`, `reset`, `pull` и коммиты
+  внутри скриптов — в том числе `mast start` и `mast merge` — он не проверяет.
 - На Windows без Git Bash (команды через PowerShell) хуки живьём не проверены — только тестом.
 - Через настройки организации в claude.ai плагин не раздать: площадка отклоняет плагин с
   каталогом `bin/` в корне. Ставьте через маркетплейс GitHub.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Сгенерировано tools/sync_plugins.py из hooks/roadmap_watch.py — правь там, здесь затрётся
 """Быстрый вход Bash-хуков линта роадмапа: PostToolUse на каждый вызов Bash и
-PreToolUse перед git-командами — там же защиты сессий на коммит и `git merge`, а после
-`mast merge` — подсказка перезапуска диспетчеру. PreToolUse перед командами внешних
+PreToolUse перед git-командами — там же защиты сессий на коммит и `git merge` и замок копии,
+где работает другая сессия (`neighbour.py`), а после `mast merge` — подсказка перезапуска диспетчеру. PreToolUse перед командами внешних
 инструментов (`prod.FILTER`) у основного потока диспетчера — отказ на прод (`prod.py`).
 
 Хук стреляет на каждый Bash в любом проекте, поэтому здесь только то, что укладывается
@@ -15,6 +15,8 @@ import sys
 import zlib
 
 FILES = ("ROADMAP.md", os.path.join("docs", "roadmap", "DONE.md"))
+# Команды замка копии. С пробелом впереди: `git pull --rebase` медленный путь не нужен
+LOCKED = (b" commit", b" stash", b" checkout", b" rebase")
 
 
 def fingerprint(project):
@@ -68,14 +70,15 @@ def dispatcher_thread(raw):
 
 def main():
     raw = sys.stdin.buffer.read()
-    prod_check = False
+    prod_check = lock = False
     # Кавычка внутри строкового значения JSON экранирована, поэтому `"PreToolUse"`
     # целиком встречается только как значение `hook_event_name`
     if b'"PreToolUse"' in raw:
         prod_check = dispatcher_thread(raw)
-        # `if: Bash(git *)` пропускает сюда любую git-команду, а проверять надо коммит и вливание.
-        # `merge ` с пробелом: `merge-base` и `--merges` медленный путь удорожил бы на 8 мс
-        if not prod_check and b"commit" not in raw and b"merge " not in raw:
+        lock = any(word in raw for word in LOCKED)
+        # `if: Bash(git *)` пропускает сюда любую git-команду, а проверять надо коммит, вливание
+        # и замок. `merge ` с пробелом: `merge-base` и `--merges` медленный путь удорожил бы на 8 мс
+        if not prod_check and not lock and b"commit" not in raw and b"merge " not in raw:
             return 0
     else:
         project = os.environ.get("CLAUDE_PROJECT_DIR", ".")
@@ -83,9 +86,13 @@ def main():
         if not os.path.isfile(os.path.join(project, "ROADMAP.md")) or not changed(project):
             return 0
     import json
+    payload = json.loads(raw)
+    if lock:
+        # До линта: `claude agents` отвечает, пока он работает
+        import neighbour
+        asked = neighbour.ask(payload)
     import roadmap_lint
     lang, _ = roadmap_lint.pick_language(sys.argv[1:])
-    payload = json.loads(raw)
     if payload["hook_event_name"] == "PreToolUse":
         # Защиты сессий — в dispatcher.py рядом с защитами Edit/Write
         from dispatcher import shell_refusal
@@ -97,6 +104,11 @@ def main():
             print(reason, file=sys.stderr)
             return 2
     code = roadmap_lint.hook(payload, lang)
+    if code == 0 and lock:
+        reason = neighbour.refusal(asked, payload, lang or "en")
+        if reason:
+            print(reason, file=sys.stderr)
+            return 2
     if code == 0:
         # Вливание всегда меняет роадмап, поэтому `mast merge` быстрый путь не пропускает
         import restart

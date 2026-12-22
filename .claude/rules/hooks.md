@@ -4,6 +4,7 @@ paths:
   - "hooks/dispatcher.py"
   - "hooks/roadmap_watch.py"
   - "hooks/restart.py"
+  - "hooks/neighbour.py"
   - "hooks/mast.py"
   - "hooks/prod.py"
   - "plugins/*/hooks/hooks.json"
@@ -29,3 +30,10 @@ python3 из PATH. Абсолютное время зависит от маши�
 Новое слово в фильтре `if` на Bash (`prod.FILTER`, `hooks.json`) — ещё один процесс python3 на каждую
 команду, которую площадка не может разобрать (7,7% команд): их она отдаёт всем обработчикам разом.
 Мерить `python3 tools/hook_overhead.py <база> 60 --mix ~/.claude/projects` до и после (A-26).
+
+Замок копии (`hooks/neighbour.py`) держится на том, что отдаёт `claude agents --json`: `busy` у занятой
+сессии, `claude -p` в списке, папка после EnterWorktree — уже worktree, у ревьюера `mast merge` нет
+транскрипта. Обычный набор ходит в заглушку `claude` и не заметит, что Claude Code это поменял, — после
+правки замка живой тест на установленном плагине (CLAUDE.md, «Живая проверка установки»):
+`MAST_LIVE=1 python3 -m pytest tests/test_neighbour_live.py -v -s`, две сессии `sonnet`, до 30 секунд.
+Сессия `mast merge` вызывает git сама, мимо хука, и замка не видит (A-29).

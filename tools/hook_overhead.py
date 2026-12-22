@@ -8,7 +8,7 @@
 `ROADMAP.md`: PostToolUse обычного Bash (`ls`) в `roadmap_watch.py` — отпечаток роадмапа уже
 записан, — и PreToolUse Edit обычного файла в `dispatcher.py` у сессии без роли. python3 из
 PATH, как у площадки. И четыре git-команды замка основной копии (A-29) — PreToolUse и PostToolUse
-подряд, как их платит одна команда, с настоящим `claude` из PATH.
+подряд, как их платит одна команда, с настоящим `claude` из PATH; коммит — и из worktree пункта.
 Абсолютное время зависит от машины, сравнивается разница медиан (правило `.claude/rules/hooks.md`).
 
 `--mix` (A-26) — среднее на вызов Bash у сессии без роли по смеси команд: файл фикстуры
@@ -83,7 +83,9 @@ def commands(path):
 
 
 # Команды, перед которыми хук ищет в `claude agents` соседнюю сессию (A-29)
-GIT = ("git commit -m x", "git stash", "git checkout -b x", "git rebase main")
+WT = ".claude/worktrees/A-1"
+GIT = {"git commit -m x": ".", f"git commit -m x, из {WT}": WT, "git stash": ".", "git checkout -b x": ".",
+       "git rebase main": "."}
 
 
 def run(python, hook, payload, env, k):
@@ -128,7 +130,8 @@ def main():
         project = tmp / "project"
         project.mkdir()
         (project / "ROADMAP.md").write_text("# ROADMAP\n", encoding="utf-8")
-        for a in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        for a in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+                  ["worktree", "add", "-q", WT]):
             subprocess.run(["git", "-C", str(project), *a], check=True)
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), "CLAUDE_PLUGIN_DATA": str(tmp / "data")}
         env.pop("MAST_ROLE", None)
@@ -151,8 +154,9 @@ def main():
                 random.shuffle(pair)  # первый в паре стабильно медленнее на ~0,2 мс
                 for version, hook in pair:
                     if case in GIT:
-                        ms = sum(run(python, hook, json.dumps({**common, "hook_event_name": event, "tool_name": "Bash",
-                                                               "tool_input": {"command": case}}).encode(), env, 1)
+                        call = {**common, "cwd": str(project / GIT[case]), "tool_name": "Bash",
+                                "tool_input": {"command": case.split(",")[0]}}
+                        ms = sum(run(python, hook, json.dumps({**call, "hook_event_name": event}).encode(), env, 1)
                                  for event in ("PreToolUse", "PostToolUse"))
                     else:
                         payload = pre if case in parallel else json.dumps(cases[case]).encode()

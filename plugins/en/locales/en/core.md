@@ -63,7 +63,7 @@ A task that a Claude session is driving gets tagged with **that session's name**
 
 Another Claude session, with its own uncommitted files, can be working in parallel in the project's main copy. If the project has pre-commit hooks that stash uncommitted changes into a patch for the duration of a `git commit` or `git push` run and restore them afterward — anything the other session writes during those seconds is silently rolled back.
 
-- **Before `git commit`, `git push`, `git stash`, `git checkout`, `git rebase` in a copy where another session is working — warn it first** (`ListAgents` → `SendMessage`) and wait for a reply: it will commit its files or leave them untouched.
+- **The hook refuses `git commit`, `stash`, `checkout`, `rebase` while another session works in the copy:** the refusal names it and says how to get through. Before `git push`, warn it yourself (`SendMessage`).
 - Another session is busy in the main copy and you have a **small edit outside the roadmap** — do it in a separate worktree and push an explicit branch from there (`git push origin <branch>:main`), so the other session's local commits don't get carried along. A roadmap item is never merged this way — see skill `mast:worktree-flow`.
 - Run a git command with hooks as the **only** Bash call in a round: parallel calls share one shell, their `cd`s get mixed up, and the command ends up in the wrong copy.
 

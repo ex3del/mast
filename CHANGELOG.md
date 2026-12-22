@@ -23,6 +23,12 @@
 
 - An item session no longer stops at a multiple-choice form: the hook denies `AskUserQuestion` in `.claude/worktrees/X-N/`, as it does for the dispatcher. The session asks as text and in a line to the dispatcher, and keeps doing the work that doesn't depend on the answer. One project had 54 such forms in 11 days, up to 22 in one session. In the main copy and in worktrees with other names forms work as before.
 
+### Parallel sessions
+
+- While another session is working in the same copy of the project, the hook denies `git commit`, `git stash`, `git checkout` and `git rebase` and names that session: such a command sweeps up, hides or rolls back its uncommitted files. The rule used to be text only. Idle sessions and sessions in their own worktrees don't get in the way, `git stash list` and `show` always pass.
+- Once agreed, the command goes through: as is when the neighbor has finished its turn, with the mark `MAST_AGREED=…` before `git` when it keeps working; the refusal has the ready line.
+- Hooks on `git stash`, `checkout` and `rebase` now take 87 ms instead of 29, on `git commit` — 87 ms instead of 83; other commands are as before.
+
 ## 4.0.0 — 2026-09-28
 
 Build 3.3.2 already reached you as a marketplace auto-update, without a changelog: it brought the

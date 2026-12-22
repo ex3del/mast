@@ -387,7 +387,7 @@ class BashHookTest(unittest.TestCase):
     def run_hook(self, event, command, cwd=None, tool="Bash", script=WATCH, data=True):
         cwd = cwd or self.tmp.name
         tool_input = {"command": command} if script == WATCH else {"file_path": command}
-        payload = json.dumps({"hook_event_name": event, "tool_name": tool,
+        payload = json.dumps({"hook_event_name": event, "session_id": "s", "tool_name": tool,
                               "tool_input": tool_input, "cwd": cwd})
         env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": cwd}
         if data:

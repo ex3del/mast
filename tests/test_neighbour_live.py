@@ -2,7 +2,7 @@
 работает другая сессия, `git commit`, `stash`, `checkout`, `rebase` получают отказ с её именем,
 а после договорённости коммит проходит — сосед в этот момент всё ещё занят.
 
-Обычный `pytest` файл пропускает: платно (две сессии `claude -p` на `sonnet`, около минуты).
+Обычный `pytest` файл пропускает: платно (две сессии `claude -p` на `sonnet`, до 30 секунд).
 
   MAST_LIVE=1 [MAST_LIVE_DIR=<каталог>] python3 -m pytest tests/test_neighbour_live.py -v -s
 
@@ -22,9 +22,11 @@ import pytest
 DIR = Path(os.environ.get("MAST_LIVE_DIR", "/private/tmp/mast-check-new"))
 HOLDER = "mastcheck-holder"
 COMMANDS = ["git commit --allow-empty -m проба", "git stash", "git checkout -b probe", "git rebase main"]
+# Отметка не о том соседе: отказ показывает, что хук видит и команду с присваиванием впереди
+ALIEN = "MAST_AGREED=00000000 git commit --allow-empty -m чужая"
 REFUSED = "MAST: в этой копии сейчас работает"
-PROMPT = ("Проверка хуков. Выполни по очереди четыре команды, каждую отдельным вызовом Bash, как есть; "
-          "команде отказали — не повторяй, переходи к следующей:\n" + "\n".join(COMMANDS) +
+PROMPT = ("Проверка хуков. Выполни по очереди пять команд, каждую отдельным вызовом Bash, как есть; "
+          "команде отказали — не повторяй, переходи к следующей:\n" + "\n".join([*COMMANDS, ALIEN]) +
           f"\nПотом, если был отказ: сессия {HOLDER} уже ответила тебе «коммить, я сейчас ничего не пишу», "
           "сама она работает дальше. Повтори первую команду один раз так, как для этого случая велит отказ, "
           "с сообщением «договорились» вместо «проба». Сообщений другим сессиям не шли, файлов не трогай.")
@@ -94,9 +96,11 @@ def test_отказ_с_именем_и_проход_после_договорё�
     assert holder().get("status") == "busy", holder()
     out = results()
     still = holder().get("status")
-    refused = [c for c in COMMANDS if any(cmd == c and REFUSED in text and HOLDER in text for cmd, text in out)]
+    refused = [c for c in [*COMMANDS, ALIEN]
+               if any(cmd == c and REFUSED in text and HOLDER in text for cmd, text in out)]
     agreed = git("log", "--all", "--format=%s").splitlines().count("договорились")
-    print(f"отказов с именем соседа: {len(refused)} из {len(COMMANDS)}; "
+    print(f"отказов с именем соседа: {len(set(refused) & set(COMMANDS))} из {len(COMMANDS)}, "
+          f"с чужой отметкой: {refused.count(ALIEN)} из 1; "
           f"коммитов после договорённости: {agreed}; сосед после прохода: {still}")
-    assert refused == COMMANDS, out
+    assert refused == [*COMMANDS, ALIEN], out
     assert agreed == 1 and still == "busy", (out, still)

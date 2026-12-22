@@ -273,10 +273,8 @@ def from_git(project, rel, rev="HEAD"):
     return r.stdout if r.returncode == 0 else ""
 
 
-def new_errors(project, content, ledger, lang, base="HEAD"):
-    """Нарушения пары «роадмап + архив», которых не было в `base`: старые вносила не эта правка."""
-    old = set(lint(from_git(project, "ROADMAP.md", base),
-                   from_git(project, "docs/roadmap/DONE.md", base), lang))
+def new_errors(project, content, ledger, lang, old):
+    """Нарушения пары «роадмап + архив», которых нет в `old`: старые вносила не эта правка."""
     errors = lint(content, ledger, lang) + orphans(ledger, project / "docs/roadmap", lang)
     return [e for e in errors if e not in old]
 
@@ -338,11 +336,14 @@ def hook(payload, lang):
     # Правка и коммит одной командой: PreToolUse видел роадмап до правки, а сейчас она
     # уже в HEAD — сравниваем с тем, что было до команды, по reflog
     base = "HEAD@{1}" if not commit and "commit" in command else "HEAD"
-    errors = new_errors(project, content, read_ledger(roadmap), lang, base)
+    # Один раз на обе проверки коммита, рабочей копии и индекса: каждый `git show` — ~7 мс
+    old = set(lint(from_git(project, "ROADMAP.md", base),
+                   from_git(project, "docs/roadmap/DONE.md", base), lang))
+    errors = new_errors(project, content, read_ledger(roadmap), lang, old)
     if commit:
         # Закоммитят индекс, а после `git add … &&` в той же команде — рабочую копию
         errors += [e for e in new_errors(project, from_git(project, "ROADMAP.md", ""),
-                                         from_git(project, "docs/roadmap/DONE.md", ""), lang)
+                                         from_git(project, "docs/roadmap/DONE.md", ""), lang, old)
                    if e not in errors]
     if errors:
         # Имя скилла зависит от плагина, а не от языка файла: русский роадмап
