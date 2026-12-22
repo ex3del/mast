@@ -730,7 +730,7 @@ def late(p, *args, lang="ru", **env):
 @pytest.mark.parametrize("args, var", [(["--review-timeout", "30"], {}), ([], {"MAST_REVIEW_TIMEOUT": "30"}),
                                        (["--review-timeout", "30"], {"MAST_REVIEW_TIMEOUT": "1"})])
 def test_лимит_ревью_флагом_и_переменной(p, args, var):
-    """Флаг главнее переменной: она — на машину или проект, он — на одно вливание."""
+    """Флаг главнее переменной: она — на все вливания, он — на одно."""
     r = late(p, *args, **var)
     assert r.returncode == 0 and "ревью: ок" in r.stdout, r.stdout + r.stderr
 
