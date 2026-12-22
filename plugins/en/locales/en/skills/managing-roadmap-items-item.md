@@ -10,6 +10,8 @@ Read it in full at the start, reread section 3 before closing: the checklist is 
 
 **A question to the human — as text, not `AskUserQuestion`.** The form stops the work and incoming dispatcher messages, and the human runs several sessions and only sees it after stepping into yours; in an item's worktree the plugin's hook denies it. Ask in a plain message — facts with numbers, 2–3 options, your recommendation — and in a line to the dispatcher (`SendMessage`): the slot `· waiting on human: <question>` in the item's line is set by the dispatcher. No dispatcher — text only. Whatever doesn't depend on the answer, keep doing.
 
+**A resource all items share — a staging box, a GPU, a test database — you take first:** `mast hold <resource> <minutes> "<why>"`, before you touch it and without asking the dispatcher. Name it as the project's documents or the board (`mast status`) do: under another name it is another resource, and there is no queue. Busy — the answer has the holder, the time and your place: do what doesn't depend on the resource, and if there is nothing, end your turn — the holder's message wakes you. Done — `mast free <resource>` right away and `SendMessage` to the next one the command names: it won't find out by itself.
+
 **`STATUS.md` is opened by you, not the dispatcher, and only if at least one of these signs holds:**
 
 1. a plan with several tasks is needed — call `writing-plans`;

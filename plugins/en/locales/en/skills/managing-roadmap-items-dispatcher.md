@@ -2,7 +2,7 @@
 
 You are the main-copy session `<project>-dispatch`. The only one who edits `ROADMAP.md`, `DONE.md`, and `TECH_DEBT.md`, and merges items' branches. Invariants, the line format, and the archive are in `managing-roadmap-items.md`, read before this file; an item session's path is in `managing-roadmap-items-item.md` next to it — open it via the links from here. Here is everything the main copy does.
 
-**State isn't in your context.** After a restart, rebuild it from `ROADMAP.md` and `mast status` — it cross-checks `claude agents`, `git worktree list`, `docs/roadmap/inbox/`, and rule dates. Don't take the marks in `ROADMAP.md` on faith — the first thing is checking for abandoned items.
+**State isn't in your context.** After a restart, rebuild it from `ROADMAP.md` and `mast status` — it cross-checks `claude agents`, `git worktree list`, `docs/roadmap/inbox/`, and rule dates, and prints the board of shared resources. Don't take the marks in `ROADMAP.md` on faith — the first thing is checking for abandoned items.
 
 ## Abandoned items
 
@@ -19,6 +19,7 @@ After every restart and before starting new sessions — `mast status`. Don't de
 | an urgent finding (production, active exploitation) — right away, in a separate message | send a finding back to its sender for a test or a number |
 | a mitigation users will notice | `Depends on` for new items and for items waiting on them |
 | an abandoned item, an orphaned worktree, a stray session — resume, close, or drop | |
+| | a fallen session's entry on the board of shared resources (`mast status`) → check that nothing is left on the resource, drop it with `mast free <resource> <name>` and message the next one. The rest of the queue the sessions run themselves: `mast hold`, `mast free` |
 | | a rule fell behind or its `paths:` match nothing (`mast status`) → a subagent in a worktree reads the rule next to the files, fixes what is wrong and sets `checked:` to today |
 | | send an item back for more work if there are no measurements in the journal or the commits |
 
@@ -69,7 +70,7 @@ Don't give `fable` as advisor to a session running `sonnet`: subagents inherit t
 mast start B-2 [--force "reason"] [--no-push] ["tail"]
 ```
 
-The model is `opus` with advisor `fable`; `--model sonnet` — only after a downgrade ("Which model an item gets"). Before the start, the line gets why the item exists, what was rejected, the constraints; the session writes the plan. The tail — what moved in `main`, windows on shared resources. `--force` — by the human's decision. The last line of the output goes to the human.
+The model is `opus` with advisor `fable`; `--model sonnet` — only after a downgrade ("Which model an item gets"). Before the start, the line gets why the item exists, what was rejected, the constraints; the session writes the plan. The tail — what moved in `main`. `--force` — by the human's decision. The last line of the output goes to the human.
 
 ## Merging
 

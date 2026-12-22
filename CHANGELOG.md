@@ -27,6 +27,9 @@
 
 - While another session is working in the same copy of the project, the hook denies `git commit`, `git stash`, `git checkout` and `git rebase` and names that session: such a command sweeps up, hides or rolls back its uncommitted files. The rule used to be text only. Idle sessions and sessions in their own worktrees don't get in the way, `git stash list` and `show` always pass.
 - Once agreed, the command goes through: as is when the neighbor has finished its turn, with the mark `MAST_AGREED=…` before `git` when it keeps working; the refusal has the ready line.
+- Item sessions split a shared resource — a staging box, a GPU, a test database — themselves: `mast hold <resource> <minutes> "<why>"` takes it or gets in line and names the holder, the time and your place, `mast free <resource>` releases it and names the next session, which the current one messages itself. The dispatcher used to keep that queue in its messages: in one project over three months it took about 55 of its 371.
+- Restart the dispatcher after the update: sessions started by one opened before it inherit its old `mast`, without `hold` and `free`.
+- `mast status` prints the board of shared resources and marks overdue entries and entries of fallen sessions. It doesn't erase them: a fallen session's entry goes with `mast free <resource> <name>` once you've checked that nothing is left on the resource.
 - Hooks on `git stash`, `checkout` and `rebase` now take 87 ms instead of 29, on `git commit` — 87 ms instead of 83; other commands are as before.
 
 ## 4.0.0 — 2026-09-28

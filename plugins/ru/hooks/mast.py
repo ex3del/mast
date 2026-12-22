@@ -8,6 +8,10 @@
                                — из основной копии, на ветке по умолчанию; лимит ревью
                                  без флага — `MAST_REVIEW_TIMEOUT`, без неё — 600 с
   mast status                  — из любой копии; ничего не меняет
+  mast hold <ресурс> <минуты> "<зачем>"
+                               — из любой копии: занять общий ресурс или встать в очередь
+  mast free <ресурс> [имя]     — стереть свою запись, по имени — запись упавшей сессии;
+                                 вывод называет следующего
 
 Первым аргументом обёртка `bin/mast` передаёт язык своего плагина (`ru`/`en`).
 Всё проверяется до мерджа, отказ ничего не меняет. Последняя проверка — ревью
@@ -35,7 +39,8 @@ push и `claude --bg` с промптом из шаблона; последня�
 `claude agents --json --all`: брошен, сирота, лишняя; закрытый пункт с worktree —
 до какого часа его сессия отвечает из кэша и чем её спросить потом. Сессия пункта без коммита
 дольше порога — пометка, а не отказ: ложная тревога дороже медленного обнаружения. Ещё —
-правила `.claude/rules/`, чьи файлы менялись после `checked:`, и `paths:` без файлов.
+правила `.claude/rules/`, чьи файлы менялись после `checked:`, и `paths:` без файлов, и
+табло общих ресурсов (`hold.py`): держатель, срок, очередь, просроченные и упавшие.
 """
 import datetime
 import json
@@ -50,6 +55,7 @@ import time
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+import hold
 from mast_texts import T
 from plugin_names import PLUGIN
 from prod import patterns
@@ -787,6 +793,23 @@ def alive(a):
     return a.get("pid") is not None or a.get("status") is not None
 
 
+def live(listed):
+    """Имена живых сессий по sessionId; список сессий недоступен — None."""
+    return None if listed is None else {a.get("sessionId"): a.get("name") for a in listed if alive(a)}
+
+
+def share(cmd, args):
+    """`mast hold` и `mast free` — из любой копии, от имени сессии, которая их зовёт."""
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not me:
+        raise Refusal(say("no_sid", c=cmd))
+    call = hold.hold if cmd == "hold" else hold.free
+    try:
+        return call(git("rev-parse", "--git-common-dir"), args, me, live(agents()), say)
+    except hold.Denied as e:
+        raise Refusal(str(e))
+
+
 def silence_threshold():
     m = SILENCE.search(read(SETTINGS))
     return int(m.group(1)) if m else SILENCE_DEFAULT
@@ -876,6 +899,7 @@ def status():
         out.append(say("no_agents"))
     elif not bad:
         out.append(say("clean"))
+    out += hold.board(git("rev-parse", "--git-common-dir"), live(listed), say)
     out += [say("waiting", w=w) for w in waiting(read(ROADMAP))]
     out += rule_notes()
     inbox = [p for p in Path("docs/roadmap/inbox").glob("*") if p.is_file()]
@@ -930,12 +954,16 @@ def main():
     LANG = lang or detect_lang(read(ROADMAP))
     started = args[:1] == ["start"] and len(args) > 1 and ID.match(args[1]) and start_args(args[2:])
     limit = args[:1] == ["merge"] and len(args) > 1 and ID.match(args[1]) and merge_args(args[2:])
-    if args != ["status"] and not started and not limit:
+    shared = hold.parse(args)
+    if args != ["status"] and not started and not limit and not shared:
         print(say("usage"), file=sys.stderr)
         return 2
     try:
         if args == ["status"]:
             print(status())
+            return 0
+        if shared:
+            print(share(args[0], shared))
             return 0
         if started:
             return start(args[1], *started, do_push)

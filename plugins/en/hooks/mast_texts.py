@@ -3,10 +3,12 @@
 
 T = {
     "usage": ("использование: mast start X-N [--model opus|sonnet] [--advisor M] [--force \"причина\"] "
-              "[--no-push] [\"хвост\"] | mast merge X-N [--no-push] [--review-timeout <секунды>] | mast status; "
+              "[--no-push] [\"хвост\"] | mast merge X-N [--no-push] [--review-timeout <секунды>] | mast status | "
+              "mast hold <ресурс> <минуты> \"<зачем>\" | mast free <ресурс> [имя упавшей сессии]; "
               "лимит ревью без флага — MAST_REVIEW_TIMEOUT, целое число секунд",
               "usage: mast start X-N [--model opus|sonnet] [--advisor M] [--force \"reason\"] "
-              "[--no-push] [\"tail\"] | mast merge X-N [--no-push] [--review-timeout <seconds>] | mast status; "
+              "[--no-push] [\"tail\"] | mast merge X-N [--no-push] [--review-timeout <seconds>] | mast status | "
+              "mast hold <resource> <minutes> \"<why>\" | mast free <resource> [name of a fallen session]; "
               "without the flag the review limit is MAST_REVIEW_TIMEOUT, a whole number of seconds"),
     "refused": ("Отказ, ничего не изменено: ", "Refused, nothing changed: "),
     "main_copy": ("mast {c} запускается из основной копии, а не из worktree",
@@ -149,9 +151,10 @@ T = {
     "fable_sonnet": ("советник fable у {m}: его унаследуют субагенты, выйдет дороже opus — советник opus",
                      "advisor fable for {m}: subagents inherit it, costlier than opus — use advisor opus"),
     "tail": ("хвост промпта {n} символов при пределе {t}: в нём только координация — что сдвинулось "
-             "в main, окна на общие ресурсы; контекст разговора с человеком — в описание строки",
-             "prompt tail is {n} characters, the limit is {t}: coordination only — what moved in main, "
-             "windows on shared resources; the context of the conversation goes in the line's description"),
+             "в main; контекст разговора с человеком — в описание строки, общие ресурсы — на табло, `mast hold`",
+             "prompt tail is {n} characters, the limit is {t}: coordination only — what moved in main; "
+             "the context of the conversation goes in the line's description, shared resources go on the "
+             "board, `mast hold`"),
     "name_taken": ("имя {i} держит живая сессия {id} — брошенный пункт? mast status",
                    "live session {id} holds the name {i} — an abandoned item? mast status"),
     "branch_taken": ("ветка {b} уже есть — след прошлого захода? mast status",
@@ -169,6 +172,32 @@ T = {
                   "Neighbors on nearby paths in progress: {l} — negotiate directly."),
     "neighbor": ("{i} (сессия `{n}`)", "{i} (session `{n}`)"),
     "dont_push": ("Не пушь: rebase на локальный {b}.", "Don't push: rebase onto the local {b}."),
+    "no_sid": ("mast {c} зовёт сессия Claude Code: нет CLAUDE_CODE_SESSION_ID — чью запись вести, не видно",
+               "mast {c} is called by a Claude Code session: no CLAUDE_CODE_SESSION_ID, so whose entry it is is unknown"),
+    "held": ("`{r}` твой до {t}. Закончил — сразу `{c}`; нужно дольше — снова `mast hold`, срок пойдёт заново",
+             "`{r}` is yours until {t}. Done — run `{c}` right away; need longer — `mast hold` again, the time restarts"),
+    "others": ("\nДругие сессии держат ресурсы под другими именами:\n{l}\nСреди них этот же ресурс — сними свою "
+               "запись, `{c}`, и займи под тем именем",
+               "\nOther sessions hold resources under other names:\n{l}\nIf one of them is this same resource, drop "
+               "your entry, `{c}`, and take it under that name"),
+    "place": ("ты {k}-й в очереди. Опрашивать не нужно: освободится — тебе напишут (SendMessage), до этого ресурс "
+              "не трогай и делай то, что от него не зависит. Срок выйдет, а сообщения нет — спроси держателя сам",
+              "you are #{k} in the queue. No need to poll: once it is free you get a message (SendMessage); until "
+              "then leave the resource alone and do what doesn't depend on it. If the time passes with no message, ask the holder"),
+    "holder": ("`{r}`: держит `{n}` до {t} — {w}", "`{r}`: held by `{n}` until {t} — {w}"),
+    "queued": ("`{r}`: {k}-й в очереди `{n}`, на {m} мин — {w}", "`{r}`: #{k} in the queue `{n}`, for {m} min — {w}"),
+    "overdue": (" · срок вышел {m} мин назад", " · overdue by {m} min"),
+    "fallen": (" · сессии больше нет: проверь, что она ничего не оставила на ресурсе, и сними запись — `{c}`",
+               " · its session is gone: check it left nothing running on the resource, then drop the entry — `{c}`"),
+    "freed": ("`{r}` свободен, очереди нет", "`{r}` is free, nobody is waiting"),
+    "left": ("Запись на `{r}` снята", "The entry for `{r}` is dropped"),
+    "next": ("`{r}` освобождён. Следующий — `{n}`, его срок — до {t}", "`{r}` is released. Next is `{n}`, its time runs until {t}"),
+    "tell": (". Напиши ему сейчас через SendMessage: «`{r}` твой до {t}»",
+             ". Message it now via SendMessage: \"`{r}` is yours until {t}\""),
+    "no_hold": ("такой записи нет на `{r}` — табло покажет `mast status`",
+                "no such entry for `{r}` — `mast status` shows the board"),
+    "not_fallen": ("`{n}` ещё работает, или список сессий недоступен — её запись не снимают, ей пишут через SendMessage",
+                   "`{n}` is still running, or the session list is unavailable — don't drop its entry, message it via SendMessage"),
     "start_failed": ("строка {i} помечена и закоммичена ({h}), а сессия не запустилась: {e}\nЗапусти: {c}",
                      "the {i} line is marked and committed ({h}), but the session didn't start: {e}\nRun: {c}"),
 }

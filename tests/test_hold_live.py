@@ -48,8 +48,13 @@ TAIL = "Диспетчера у этого проекта нет: «готов»
 pytestmark = pytest.mark.skipif(os.environ.get("MAST_LIVE") != "1", reason="живой замер — MAST_LIVE=1")
 
 
+# Сессия наследует PATH того, кто её запустил: `mast` плагина, под которым гоняют тест, перекрыл бы
+# проверяемый — на первой пробе скилл был 4.0.7, а команда 4.0.0
+ENV = {**os.environ, "PATH": os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if "/plugins/" not in d)}
+
+
 def sh(*args, check=True):
-    r = subprocess.run(args, cwd=DIR, capture_output=True, text=True)
+    r = subprocess.run(args, cwd=DIR, env=ENV, capture_output=True, text=True)
     assert r.returncode == 0 or not check, f"{args}: {r.stdout}{r.stderr}"
     return r.stdout
 
