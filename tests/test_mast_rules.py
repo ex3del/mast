@@ -7,7 +7,7 @@ import datetime
 
 import pytest
 
-from test_mast_merge import DONE, ROADMAP, Project, env, mast, ready, verdict  # noqa: F401 — env нужен как фикстура
+from test_mast_merge import DONE, ROADMAP, ROOT, Project, env, mast, ready, verdict  # noqa: F401 — env нужен как фикстура
 
 TODAY = datetime.date.today()
 OLD = "2026-01-10"
@@ -64,6 +64,10 @@ RULES = {
     R + "reports.md": rule(body=EXAMPLE),
     R + "quoted.md": rule(checked='"2026-01-10"  # сверяет mast'),
     R + "empty.md": rule("*.py", checked=""),
+    R + "comment.md": rule(checked=" # день сверки"),
+    # правило нового проекта: шаблон, в который человек вписал только папку
+    R + "template.md": (ROOT / "plugins/ru/locales/ru/templates/rule.template.md").read_text(
+        encoding="utf-8").replace("<папка>", "reports"),
     R + "no-field.md": rule(checked=None, body=EXAMPLE),
     R + "csv.md": rule("csv/**"),
     R + "always.md": f"---\nchecked: {OLD}\n---\n\n# Всегда\n",
@@ -85,10 +89,12 @@ def test_дата_у_задетых_правил_с_полем(p, tmp_path):
     want = {**before, "reports.md": before["reports.md"].replace(b"checked: 2026-01-10", new),
             "quoted.md": before["quoted.md"].replace(b'checked: "2026-01-10"', new),
             "empty.md": before["empty.md"].replace(b"checked: ", new),
+            "comment.md": before["comment.md"].replace(b"checked:", new),
+            "template.md": before["template.md"].replace(b"checked:", new, 1),
             "crlf.md": before["crlf.md"].replace(b"checked: 2026-01-10", new)}
     assert {f.name: f.read_bytes() for f in (p.root / R).iterdir()} == want
     assert sorted(p.git("show", "--name-only", "--format=", "HEAD", "--", ".claude").splitlines()) == [
-        R + n for n in ("crlf.md", "empty.md", "quoted.md", "reports.md")]
+        R + n for n in ("comment.md", "crlf.md", "empty.md", "quoted.md", "reports.md", "template.md")]
     assert p.git("status", "--porcelain") == ""
     assert "Дата сверки" in r.stdout and R + "reports.md" in r.stdout and "csv.md" not in r.stdout
     assert (tmp_path / "claude.log.reviews").read_text().count("\n") == 1

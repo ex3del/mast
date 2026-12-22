@@ -21,6 +21,7 @@ INSIDE, OUTSIDE = "reports/deep/pdf.py", "csv/report.py"
 # Имя правила → шапка; ни один шаблон не задевает OUTSIDE
 RULES = {
     "dated": 'checked: 2026-12-22\npaths:\n  - "reports/**"', "plain": 'paths:\n  - "reports/**"',
+    "undated": 'checked:\npaths:\n  - "reports/**"',
     "name": "paths: pdf.py", "root": "paths: /pdf.py", "folder": "paths: reports", "deep-folder": "paths: deep",
     "part": "paths: deep/*.py", "star": "paths: reports/*", "braces": "paths: reports/**/*.{py,md}",
     "comma": "paths: xlsx/**, reports/**", "flow": 'paths: ["xlsx/**", "reports/**"]', "other": "paths: xlsx/**",
@@ -50,6 +51,6 @@ def test_правила_грузятся_как_их_читает_mast(tmp_path)
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text, encoding="utf-8")
     want = {Path(rel).name for rel, text in rules.items() if mast.touches(mast.rule_paths(text), [INSIDE])}
-    assert {"dated.md", "plain.md"} <= want and not {"root.md", "part.md", "other.md"} & want
+    assert {"dated.md", "undated.md", "plain.md"} <= want and not {"root.md", "part.md", "other.md"} & want
     assert loaded(tmp_path, INSIDE) == want
     assert loaded(tmp_path, OUTSIDE) == set()

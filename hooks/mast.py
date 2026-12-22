@@ -339,9 +339,10 @@ def checked(text):
 
 
 def stamp(rel):
-    """Сегодняшняя дата в `checked:` шапки; остальные байты файла те же, вместе с CRLF."""
+    """Сегодняшняя дата в `checked:` шапки; остальные байты файла те же, вместе с CRLF и комментарием."""
     text = Path(rel).read_bytes().decode("utf-8")
-    text = re.sub(r"\A(---\r?\n(?:.*\n)*?checked:)[ \t]*[^\s#]*", rf"\1 {datetime.date.today()}", text, count=1)
+    text = re.sub(r"\A(---\r?\n(?:.*\n)*?checked:)(?:[ \t]*[^\s#]+|[ \t]*(?=\r?\n))?",
+                  rf"\1 {datetime.date.today()}", text, count=1)
     Path(rel).write_bytes(text.encode("utf-8"))
 
 

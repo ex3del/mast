@@ -1,4 +1,5 @@
 ---
+checked:
 paths:
   - "<folder>/**"
 ---
@@ -7,7 +8,11 @@ paths:
 
 - <one rule: what always happens here and why>
 
-<!-- A protected path is the same kind of rule, only it forbids:
+<!-- checked: is the day the rule was checked against the files in paths: (YYYY-MM-DD). Fill it in
+     once the rule is written; after that mast merge sets the date, and mast status names a rule
+     that fell behind.
+
+     A protected path is the same kind of rule, only it forbids:
 
        paths: ["migrations/**"]
        "Migrations are applied in production. Never edit existing files — add new

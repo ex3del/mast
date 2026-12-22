@@ -15,7 +15,7 @@
 ### Project rules
 
 - The review before a merge refuses if the branch made a rule in `.claude/rules/` or `CLAUDE.md` false and didn't fix it: the refusal names the rule's file, what is outdated and what is true now. It used to pass when the outdated part was minor: a test branch that added tests next to a rule saying "there are no tests" passed 3 times out of 3.
-- A rule's check date: add `checked: YYYY-MM-DD` to its header next to `paths:`, and `mast merge` updates it whenever a branch touched the rule's files. The plugin doesn't change rules without this line. An edit to such a rule left uncommitted in the main copy stops the merge before the review.
+- A rule's check date: add `checked: YYYY-MM-DD` to its header next to `paths:`, and `mast merge` updates it whenever a branch touched the rule's files. The plugin doesn't change rules without this line. The example rule for new projects already has the field, empty: fill in the date once the rule is written. An edit to such a rule left uncommitted in the main copy stops the merge before the review.
 - `mast status` names rules whose files changed after the check date, and `paths:` patterns no file matches — the agent never gets such a rule.
 - The reviewer gets every rule a session would get: `*.py` and `reports/*` now apply in subfolders too, and `paths:` can be comma-separated or in `[…]` — the way Claude Code itself reads them. Such rules used to miss the reviewer.
 
