@@ -21,7 +21,10 @@ def rule(paths="reports/**", checked=OLD, body="- Рендер — пакета�
 
 @pytest.fixture
 def p(tmp_path, env):  # noqa: F811
-    return Project(tmp_path, env)
+    """Первый коммит — раньше дат сверки: новее их он был бы правкой после сверки."""
+    p = Project(tmp_path, {**env, "GIT_COMMITTER_DATE": "2026-01-01T12:00:00"})
+    p.env = env
+    return p
 
 
 # --- шаблоны `paths:` ---
@@ -205,6 +208,15 @@ def test_сверка_видит_удаление_переезд_и_мердж(p
     p.env = {**p.env, "GIT_COMMITTER_DATE": "2026-01-20T12:00:00"}
     p.git("merge", "-q", "--no-ff", "-m", "мердж", "side")
     assert [line.split("`")[1] for line in notes(p)] == [R + "a.md", R + "b.md", R + "c.md"]
+
+
+def test_правка_из_восточного_пояса_назавтра_после_сверки(p):
+    """`--since` без времени git дополнял текущим: вечером эта правка из сверки выпадала."""
+    p.env = {**p.env, "TZ": "HST10"}
+    on(p, OLD, {R + "reports.md": rule()})
+    p.env = {**p.env, "GIT_COMMITTER_DATE": "2026-01-11T00:30:00+1400"}
+    p.commit({"reports/pdf.py": "1\n"}, "правка")
+    assert len(notes(p)) == 1
 
 
 def test_дата_не_дата_сверки_не_было(p):
