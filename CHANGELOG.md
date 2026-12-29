@@ -11,6 +11,7 @@
 - A run longer than the limit is stopped, and the refusal names the limit. The default is 600 s; the `Tests limit: <seconds>` line in the same file changes it.
 - With tests declared, an uncommitted file in the item's worktree is a refusal: with a forgotten `git add` the tests are green for the session, but `main` never gets the file. Add files the run itself leaves behind to `.gitignore`.
 - An edit to `ROADMAP.md`, `DONE.md` or `TECH_DEBT.md` made while the tests and the review are running is no longer overwritten: `mast merge` refuses and names the file.
+- The dispatcher's "the merge is done, restart" hint no longer arrives while `mast merge` is still running in the background: Claude Code moves a command there once it exceeds its timeout, and merges with tests take longer.
 
 ### Project rules
 

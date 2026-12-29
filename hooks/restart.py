@@ -66,9 +66,11 @@ def last_context(transcript):
 
 
 def hint(payload, lang):
-    """Текст подсказки или None. PostToolUse приходит только на Bash с кодом 0 — отказ идёт
-    в PostToolUseFailure, — поэтому `mast merge` здесь уже влил пункт."""
+    """Текст подсказки или None. PostToolUse приходит на Bash с кодом 0 — отказ идёт в
+    PostToolUseFailure — и на команду, ушедшую в фон: `mast merge` в нём ещё не закончен."""
     if not MAST_MERGE.search(payload["tool_input"].get("command", "")) or not is_dispatcher(payload):
+        return None
+    if payload["tool_response"].get("backgroundTaskId"):
         return None
     n = last_context(payload["transcript_path"])
     settings = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload["cwd"]) / ".claude" / "mast.md"

@@ -28,9 +28,9 @@ def answer(context, advisor=False):
 
 
 def hint(tmp_path, context, command="mast merge A-1", role=True, rule=None, lang="ru", records=None, tail="",
-         where=".claude/mast.md"):
+         where=".claude/mast.md", response=None):
     """Текст подсказки или None. `rule` — текст файла `where`; `tail` — сырой хвост транскрипта
-    после записей."""
+    после записей; `response` — ответ Bash вместо обычного."""
     project = tmp_path / "proj"
     project.mkdir(exist_ok=True)
     (project / "ROADMAP.md").write_text(ROADMAP, encoding="utf-8")
@@ -46,7 +46,7 @@ def hint(tmp_path, context, command="mast merge A-1", role=True, rule=None, lang
         env["MAST_ROLE"] = "dispatcher"
     payload = {"hook_event_name": "PostToolUse", "session_id": "s-1", "transcript_path": str(transcript),
                "cwd": str(project), "tool_name": "Bash", "tool_input": {"command": command},
-               "tool_response": {"stdout": "A-1 влит: `aaa..bbb`", "stderr": "", "interrupted": False}}
+               "tool_response": response or {"stdout": "A-1 влит: `aaa..bbb`", "stderr": "", "interrupted": False}}
     r = subprocess.run([sys.executable, str(HOOK), lang], input=json.dumps(payload),
                        capture_output=True, text=True, env=env, cwd=project)
     assert r.returncode == 0 and not r.stderr, r.stderr
@@ -73,6 +73,14 @@ def test_сессия_без_роли_диспетчера_молчит(tmp_path
 def test_не_вливание_молчит(tmp_path):
     for command in ("git status", "mast status", "echo mast merge"):
         assert hint(tmp_path, 600_000, command=command) is None, command
+
+
+def test_вливание_ушло_в_фон_молчит(tmp_path):
+    """Команду дольше таймаута площадка уводит в фон, а хук приходит сразу: вливание ещё идёт.
+    Ответ — как в живом входе PostToolUse, 29.12, Claude Code 2.1.358."""
+    assert hint(tmp_path, 600_000, response={
+        "stdout": "", "stderr": "", "interrupted": False, "isImage": False, "noOutputExpected": False,
+        "backgroundTaskId": "bg5sn9n4u", "timedOutAfterMs": 3000}) is None
 
 
 def test_с_советником_контекст_последней_итерации(tmp_path):
