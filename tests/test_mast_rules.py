@@ -173,9 +173,12 @@ def test_сверка_называет_отставшее_и_мёртвое(p):
     assert [line.split("`")[1] for line in notes(p, "en")] == [R + "reports.md", R + "xlsx.md"]
 
 
-def test_сверенный_проект_без_строк(p):
+@pytest.mark.parametrize("tz", ["UTC0", "UTC-12"])
+def test_сверенный_проект_без_строк(p, tz):
     """Правки в день сверки, учёт диспетчера, сгенерированное, дата в чужом правиле и файлы вне
-    git — не повод: их ревьюер не сверяет, а строка без повода приучит не читать сверку."""
+    git — не повод: их ревьюер не сверяет, а строка без повода приучит не читать сверку. Пояса
+    разнесены на 12 часов: в одном из них сейчас до полудня, в другом — после."""
+    p.env = {**p.env, "TZ": tz}
     on(p, OLD, {"reports/pdf.py": "1\n", ".gitattributes": "*.lock linguist-generated\n",
                 ".gitignore": ".claude/worktrees/\ndata/\n", R + "reports.md": rule(), R + "all.md": rule("**"),
                 R + "data.md": rule("data/raw/*.csv"), R + "always.md": "# Всегда\n"})
