@@ -50,6 +50,12 @@ def test_красная_ветка_отказ_до_ревью(p, tmp_path, lang,
     assert "SendMessage" in err
 
 
+def test_хвост_не_длиннее_предела_и_в_одну_строку(tmp_path):
+    """Строка в 100 КБ — минифицированный JSON в выводе тестов — в контекст диспетчера не едет."""
+    code, tail = mast.shell("head -c 100000 /dev/zero | tr '\\0' x; echo; echo конец", tmp_path, 10)
+    assert code == 0 and tail.endswith("x\nконец") and len(tail) <= mast.TAIL_BYTES
+
+
 @pytest.mark.parametrize("lang, needle", [("ru", "зелёные"), ("en", "are green")])
 def test_зелёная_ветка_вливается(p, tmp_path, lang, needle):
     """Файл есть только в ветке: в основной копии та же команда упала бы."""
