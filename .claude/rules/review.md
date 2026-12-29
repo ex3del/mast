@@ -1,5 +1,5 @@
 ---
-checked: 2026-12-22
+checked: 2026-12-29
 paths:
   - "hooks/review.py"
   - "hooks/mast.py"
