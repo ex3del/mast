@@ -73,6 +73,8 @@ def ready(item, thesis="Отчёт рендерится 8 с → 2 с.", debt=No
     return msg + (f"\nTECH_DEBT.md:\n{debt}\n" if debt else "")
 
 
+# Раздел, без которого ветку со `STATUS.md` не вольют (A-35, test_mast_requirements.py)
+REQS = "\n## Требования\n\n- R1. Отчёт читается — глазами: открыть отчёт\n"
 SID = "abcd1234-0000-4000-8000-000000000001"
 
 
@@ -493,7 +495,7 @@ def test_после_вливания_линт_без_жалоб(p):
 
 
 def test_ссылки_на_status_и_adr_из_ветки(p):
-    p.branch("B-1", ({"docs/roadmap/done/B-1/STATUS.md": "# B-1\n",
+    p.branch("B-1", ({"docs/roadmap/done/B-1/STATUS.md": "# B-1\n" + REQS,
                       "docs/adr/B-1-reportlab.md": "# ADR\n"}, ready("B-1")))
     assert p.mast("merge", "B-1").returncode == 0
     line = next(l for l in p.read("docs/roadmap/DONE.md").splitlines() if l.startswith("- **B-1**"))
@@ -598,8 +600,9 @@ def test_раздел_вливание_короткий():
     Было 3514 (ru) и 3916 (en); английский той же мысли длиннее примерно на десятую.
     A-15 добавил ревью и ответ человека на «не уверен»: 803 → 1046 (ru), 903 → 1213 (en).
     A-23 — справку человеку и час сессии после вливания: 1077 → 1231 (ru), 1246 → 1444 (en).
-    A-33 — тесты ветки до ревью: 1231 → 1377 (ru), 1444 → 1622 (en)."""
-    for lang, head, limit in (("ru", "## Вливание", 1390), ("en", "## Merging", 1630)):
+    A-33 — тесты ветки до ревью: 1231 → 1377 (ru), 1444 → 1622 (en).
+    A-35 — требования и открытые задачи: 1377 → 1458 (ru), 1622 → 1703 (en)."""
+    for lang, head, limit in (("ru", "## Вливание", 1470), ("en", "## Merging", 1710)):
         text = (ROOT / f"plugins/{lang}/locales/{lang}/skills/managing-roadmap-items-dispatcher.md").read_text(encoding="utf-8")
         found = re.search(rf"^{head}\n.*?(?=^## )", text, re.S | re.M)
         assert found, f"{lang}: нет раздела «{head}» — переименовали, поправь сторожа"
@@ -630,7 +633,7 @@ def test_ревьюер_видит_строку_и_готов_но_не_исто
     автора. История пункта — промежуточные коммиты, STATUS.md — не доходит; плагинов и
     инструментов нет."""
     p.branch("B-1", ({"reports/pdf.py": "print('рендер пакетами')\n"}, "[B-1] черновик: спорили с человеком"),
-             ({"docs/roadmap/done/B-1/STATUS.md": "# B-1\nЖурнал: откатили weasyprint\n"}, ready("B-1")))
+             ({"docs/roadmap/done/B-1/STATUS.md": "# B-1\nЖурнал: откатили weasyprint\n" + REQS}, ready("B-1")))
     assert p.mast("merge", "B-1", "--no-push", lang=lang).returncode == 0
     task = (tmp_path / "claude.log.input").read_text(encoding="utf-8")
     assert "+print('рендер пакетами')" in task
@@ -675,7 +678,7 @@ def test_ревьюер_видит_правила_проекта(p, tmp_path):
               ".claude/skills/x/SKILL.md": "СКИЛЛ\n"}, "правила")
     (tmp_path / "claude-home").mkdir()
     (tmp_path / "claude-home" / "CLAUDE.md").write_text("ГЛОБАЛЬНОЕ\n", encoding="utf-8")
-    p.branch("B-1", ({"reports/pdf.py": "1\n", "docs/roadmap/B-1/STATUS.md": "журнал\n"}, ready("B-1")))
+    p.branch("B-1", ({"reports/pdf.py": "1\n", "docs/roadmap/B-1/STATUS.md": "журнал\n" + REQS}, ready("B-1")))
     (p.root / ".claude/rules/always.md").write_text("ГРЯЗЬ\n", encoding="utf-8")
     assert p.mast("merge", "B-1", "--no-push").returncode == 0
     task = (tmp_path / "claude.log.input").read_text(encoding="utf-8")

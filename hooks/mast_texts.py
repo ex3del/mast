@@ -51,26 +51,61 @@ T = {
     "no_tests": ("тесты не запускались: в `.claude/mast.md` нет строки `Тесты: <команда>`",
                  "tests were not run: `.claude/mast.md` has no `Tests: <command>` line"),
     "tests_green": ("тесты: `{c}` зелёные, {s} с", "tests: `{c}` are green, {s} s"),
-    "tests_red": ("тесты: `{c}` красные, код {n}, {s} с", "tests: `{c}` are red, exit code {n}, {s} s"),
-    "tests_refused": ("{r}\n{o}\nВерни сессии {i} через SendMessage: «Тесты ветки красные: `{c}`. Исправь, "
-                      "прогони весь набор тестов и напиши, что готов»",
-                      "{r}\n{o}\nSend the {i} session via SendMessage: \"The branch tests are red: `{c}`. Fix it, "
-                      "run the whole test suite and report ready.\""),
+    "tests_red": ("тесты: `{c}` красные, код {n}, {s} с\n{o}\nВерни сессии {i} через SendMessage: «Тесты ветки "
+                  "красные: `{c}`. Исправь, прогони весь набор тестов и напиши, что готов»",
+                  "tests: `{c}` are red, exit code {n}, {s} s\n{o}\nSend the {i} session via SendMessage: \"The "
+                  "branch tests are red: `{c}`. Fix it, run the whole test suite and report ready.\""),
     "tests_late": ("тесты не уложились в {t} с: `{c}`\n{o}\nПрогон остановлен. Лимит — строка `Лимит тестов: <с>` "
                    "в `.claude/mast.md`; тесты и ревью вместе дольше 10 минут — запускай `mast merge` фоном: "
                    "Bash держит команду не дольше",
                    "the tests did not fit in {t} s: `{c}`\n{o}\nThe run is stopped. The limit is the "
                    "`Tests limit: <s>` line in `.claude/mast.md`; if the tests and the review together take over "
                    "10 minutes, run `mast merge` in the background: Bash holds a command no longer"),
-    "tests_where": ("тесты гонять негде: worktree `.claude/worktrees/{i}` нет или он не на вершине {b}. Нет — "
+    "plan_refused": ("`{f}` ветки не готов к вливанию:\n- {l}\nВерни это сессии {i} через SendMessage: пусть поправит "
+                     "файл, закоммитит — последним снова коммит «готов» — и напишет, что готов",
+                     "`{f}` of the branch isn't ready to merge:\n- {l}\nSend this to the {i} session via SendMessage: "
+                     "it fixes the file, commits — the \"ready\" commit goes last again — and reports ready"),
+    "plan_empty": ("нет раздела «Требования» или он пуст. По строке на всё, что обещали пункт и план:\n\n"
+                   "## Требования\n\n- R1. <что должно быть> — `<команда, которая это проверяет>`\n"
+                   "- R2. <что видно только человеку> — глазами: <что открыть и что увидеть>\n",
+                   "the \"Requirements\" section is missing or empty. One line for everything the item and the plan "
+                   "promised:\n\n## Requirements\n\n- R1. <what must hold> — `<command that checks it>`\n"
+                   "- R2. <what only a human can see> — by eye: <what to open and what to see>\n"),
+    "plan_odd": ("требование без номера: {l} — вид строки: `- R1. <что должно быть> — <проверка>`",
+                 "a requirement without a number: {l} — the line looks like `- R1. <what must hold> — <check>`"),
+    "plan_no_check": ("нет проверки: {l}. Строка требования кончается командой в обратных кавычках после тире — одной, "
+                      "несколько соединяет `&&` — или словами `глазами: <что открыть и что увидеть>`",
+                      "no check: {l}. A requirement line ends with a command in backticks after a dash — a single one, "
+                      "`&&` joins several — or with `by eye: <what to open and what to see>`"),
+    "plan_prod": ("{r}: прод-команда `{c}` — `mast merge` таких не запускает. Проверь то же без прода или запиши "
+                  "`глазами: <что посмотреть>`",
+                  "{r}: prod command `{c}` — `mast merge` doesn't run those. Check the same without prod or write "
+                  "`by eye: <what to look at>`"),
+    "plan_lines": ("«{h}» — строки {l}", "\"{h}\" — lines {l}"),
+    "plan_tasks": ("открытых задач {n}: {l}. Сделана — `[x]`, отпала — `- [ ] ~~задача~~ — причина`",
+                   "open tasks, {n}: {l}. Done — `[x]`, dropped — `- [ ] ~~task~~ — reason`"),
+    "req_red": ("{r}: `{c}` — код {n}, {s} с\n{o}\nВерни сессии {i} через SendMessage: «Требование {r} не выполнено: "
+                "`{c}`. Исправь, прогони команды всех требований и весь набор тестов и напиши, что готов»",
+                "{r}: `{c}` — exit code {n}, {s} s\n{o}\nSend the {i} session via SendMessage: \"Requirement {r} is "
+                "not met: `{c}`. Fix it, run the commands of all requirements and the whole test suite and report "
+                "ready.\""),
+    "req_late": ("{r}: `{c}` не уложилась в {t} с\n{o}\nПрогон остановлен. Лимит общий с тестами — строка `Лимит "
+                 "тестов: <с>` в `.claude/mast.md`; проверки и ревью вместе дольше 10 минут — запускай `mast merge` фоном",
+                 "{r}: `{c}` did not fit in {t} s\n{o}\nThe run is stopped. The limit is shared with the tests — the "
+                 "`Tests limit: <s>` line in `.claude/mast.md`; if the checks and the review together take over 10 "
+                 "minutes, run `mast merge` in the background"),
+    "reqs": ("требования: {n}", "requirements: {n}"),
+    "green": ("{s} с", "{s} s"),
+    "reqs_eyes": ("Проверить глазами:\n{l}", "Check by eye:\n{l}"),
+    "tests_where": ("проверки запускать негде: worktree `.claude/worktrees/{i}` нет или он не на вершине {b}. Нет — "
                     "`git worktree add .claude/worktrees/{i} {b}`, есть — сессия {i} переключает его на свою ветку",
-                    "nowhere to run the tests: worktree `.claude/worktrees/{i}` is missing or not at the tip of {b}. "
+                    "nowhere to run the checks: worktree `.claude/worktrees/{i}` is missing or not at the tip of {b}. "
                     "Missing — `git worktree add .claude/worktrees/{i} {b}`, present — the {i} session switches it "
                     "back to its branch"),
-    "tests_dirty": ("в worktree {i} незакоммиченное: {f} — тесты проверили бы не то, что вливается. Сессия {i} "
+    "tests_dirty": ("в worktree {i} незакоммиченное: {f} — проверки увидели бы не то, что вливается. Сессия {i} "
                     "коммитит или убирает это; файл оставил сам прогон — ему место в `.gitignore`",
-                    "uncommitted in the {i} worktree: {f} — the tests would check something other than what is "
-                    "merged. The {i} session commits or drops it; if the test run left the file, it belongs in "
+                    "uncommitted in the {i} worktree: {f} — the checks would see something other than what is "
+                    "merged. The {i} session commits or drops it; if the run itself left the file, it belongs in "
                     "`.gitignore`"),
     "edited": ("пока шли тесты и ревью, изменился {f} — закоммить правку, сессия пункта сделает rebase, и повтори",
                "{f} changed while the tests and the review were running — commit the edit, the item session "

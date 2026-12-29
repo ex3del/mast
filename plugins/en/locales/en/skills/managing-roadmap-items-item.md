@@ -34,6 +34,10 @@ There's one path — `docs/roadmap/<item>/STATUS.md`. Create it with our header.
 **Don't touch:** everything else                        ← ours
 **Done when:** 500 rows < 3s, file < 2 MB                ← ours, copied from the roadmap line
 
+## Requirements                                          ← ours, before the plan
+- R1. A 500-row report takes under 3 s — `pytest tests/test_pdf.py -k speed`
+- R2. The table stays inside the margins — by eye: open `out/report.pdf`, page 2
+
 ## Global Constraints / File Structure / Task 1..N       ← writing-plans
 
 ## Journal                                               ← ours
@@ -42,6 +46,10 @@ There's one path — `docs/roadmap/<item>/STATUS.md`. Create it with our header.
 ## Decisions made                                        ← ours
 - reportlab over weasyprint — image <measurement> MB vs <measurement> MB
 ```
+
+**`Requirements` is everything the item's line and the plan promise**, one line each: `- R1. <what must hold> — <check>`. The check ends the line: a single command in backticks that fails until the requirement is met (join several with `&&`). What no command can check — `by eye: <what to open and what to see>`: it doesn't hold the merge, `mast merge` passes it to the human. A paid or long run goes there too, with a link to its output: `mast merge` runs the commands itself, in your worktree, under the tests limit. It doesn't run a prod command and refuses. A requirement fell away — delete the line, the reason goes into "Decisions made".
+
+**Mark a task when it's done:** `- [x]`. It fell away — `- [ ] ~~task~~ — reason` on the same line. An open task or a requirement without a check — `mast merge` refuses before the tests and the review.
 
 Don't duplicate `writing-plans`'s sections with your own: it has a proven task format, but the plan is static. Our sections are living: **`Journal` is written at the end of every step** — it's what restores context after `/compact` and a break. The journal holds commit topics, not hashes: rebase before merging changes hashes.
 
@@ -74,6 +82,7 @@ Closed means everything below is done, **in this order**: the measurement is tak
 - [ ] **"How it works now" is about today.** The item changed behavior — write or fix the `## How it works now` section in `.claude/rules/<area>.md`: 5–10 lines on what the code does now, not on what the item did. The section exists but is silent about the new behavior — the review refuses. Speed and refactoring are not behavior.
 - [ ] **A rule for the agent is proposed.** The item taught you something that will come up again — propose one edit to `.claude/rules/<subsystem>.md` with `paths:` (no such file — create it, with `checked: <today>` as the first line of its header). No rule is needed — say so explicitly; silence doesn't count as an answer: rules either grow with the code or fall behind it forever.
 - [ ] **The changelog and user docs are updated**, or split off into a separate item through the dispatcher. A feature the user never learned about isn't done.
+- [ ] **The plan is closed** (there is a `STATUS.md`): every requirement's command is green, no open tasks — marked or struck through with a reason. `mast merge` checks this itself and refuses.
 - [ ] **Archive:** `git mv docs/roadmap/B-4 docs/roadmap/done/B-4` on your branch. There was no folder — skip this.
 - [ ] **Fresh `main`:** `git fetch origin && git rebase origin/main` (here and below, `main` is your repository's default branch; yours may be named differently, e.g. `master`), the **whole project test suite** is green, not just the item's tests, `git status` is clean: `mast merge` itself runs the `Tests:` command from `.claude/mast.md` in your worktree and refuses on red tests and on an uncommitted file. After the rebase, push your branch with `git push --force-with-lease origin worktree-B-4` — this isn't a question for the human, there are no foreign commits on it.
 - [ ] **"After" measurement** — on the code after the rebase, with the same command as "before": before → after; a number no test checks — a script in the branch (section 1). "Before" wasn't taken — measure it on the commit right before the item's first one.

@@ -14,9 +14,10 @@
                                  вывод называет следующего
 
 Первым аргументом обёртка `bin/mast` передаёт язык своего плагина (`ru`/`en`).
-Всё проверяется до мерджа, отказ ничего не меняет. После проверок формы — тесты ветки командой
-`Тесты:` из `.claude/mast.md`, красные до ревью не доходят. Последняя проверка — ревью
-с чистым контекстом (`review.py`): `отказ` — отказ с причинами для сессии,
+Всё проверяется до мерджа, отказ ничего не меняет. После проверок формы — `STATUS.md` ветки, если он
+есть (`mast_plan.py`): требование без проверки и открытая задача — отказ, команды требований
+запускаются; потом тесты ветки командой `Тесты:` из `.claude/mast.md`. Красное до ревью не доходит.
+Последняя проверка — ревью с чистым контекстом (`review.py`): `отказ` — отказ с причинами для сессии,
 `не уверен` — слот «ждёт человека» коммитом, без вердикта — отказ; дифф, которому
 лимита может не хватить, — предупреждение до ревью. Ответ человека
 `решил человек` вливает без ревьюера, только пока дифф тот же, о котором спрашивали:
@@ -58,6 +59,7 @@ import time
 from pathlib import Path
 
 import hold
+import mast_plan
 from mast_rules import NAMES, checked, meet, overlap, rule_notes, rule_paths, segments, stamp, touches
 from mast_texts import T
 from plugin_names import PLUGIN
@@ -353,16 +355,22 @@ def memory(tip, files):
     return found
 
 
-def suite(item, tip):
-    """Строка о тестах ветки: команда `Тесты:` из настроек основной копии, прогон — в worktree
-    пункта: во временной копии нет `.env` и зависимостей. Красные или дольше лимита — отказ."""
-    settings = read(SETTINGS)
-    m = TESTS.search(settings)
-    cmd = m and m.group(1).strip().strip("`")
-    if not cmd:
-        return say("no_tests")
-    m = TESTS_LIMIT.search(settings)
-    limit = int(m.group(1)) if m else TESTS_LIMIT_DEFAULT
+def promised(item, tip):
+    """Требования из `STATUS.md` — с вершины ветки, и не переехавшего в архив тоже; файла нет — пусто.
+    Требование без проверки, прод-команда или открытая задача — отказ, ничего не запуская."""
+    for rel in (f"docs/roadmap/done/{item}/STATUS.md", f"docs/roadmap/{item}/STATUS.md"):
+        r = run("git", "show", f"{tip}:{rel}")
+        if r.returncode == 0:
+            reqs, bad = mast_plan.defects(r.stdout, patterns(Path.cwd()), worktree_path(item), say)
+            if bad:
+                raise Refusal(say("plan_refused", f=rel, l="\n- ".join(bad), i=item))
+            return reqs
+    return []
+
+
+def tree(item, tip):
+    """Worktree пункта: на вершине ветки и без незакоммиченного, иначе отказ. Проверки идут в нём:
+    во временной копии нет `.env` и зависимостей."""
     where, b = worktree_path(item), f"worktree-{item}"
     if run("git", "-C", str(where), "rev-parse", "HEAD").stdout.strip() != tip:
         raise Refusal(say("tests_where", i=item, b=b))
@@ -370,14 +378,31 @@ def suite(item, tip):
     dirty = git("-C", str(where), *NAMES, "status", "--porcelain")
     if dirty:
         raise Refusal(say("tests_dirty", i=item, f=", ".join(line.split(maxsplit=1)[1] for line in dirty.splitlines())))
-    started = time.monotonic()
-    code, tail = shell(cmd, where, limit)
-    if code is None:
-        raise Refusal(say("tests_late", c=cmd, t=limit, o=tail))
-    line = say("tests_red" if code else "tests_green", c=cmd, n=code, s=round(time.monotonic() - started))
-    if code:
-        raise Refusal(say("tests_refused", r=line, o=tail, i=item, c=cmd))
-    return line
+    return where
+
+
+def prove(item, tip, reqs):
+    """Строки о тестах ветки и о требованиях. Команда `Тесты:` — из настроек основной копии, у
+    требований — свои; одинаковая идёт один раз. Красная или дольше лимита — отказ."""
+    settings = read(SETTINGS)
+    m = TESTS.search(settings)
+    tests = m and m.group(1).strip().strip("`")
+    m = TESTS_LIMIT.search(settings)
+    limit = int(m.group(1)) if m else TESTS_LIMIT_DEFAULT
+    # Требования раньше всего набора: их отказ называет, что именно не сделано
+    whose = mast_plan.commands(reqs)
+    todo = list(dict.fromkeys([*whose, *([tests] if tests else [])]))
+    where, ran = todo and tree(item, tip), {}
+    for cmd in todo:
+        started = time.monotonic()
+        code, tail = shell(cmd, where, limit)
+        ran[cmd] = round(time.monotonic() - started)
+        what, facts = "req" if cmd in whose else "tests", {"r": whose.get(cmd), "c": cmd, "o": tail, "i": item}
+        if code is None:
+            raise Refusal(say(f"{what}_late", t=limit, **facts))
+        if code:
+            raise Refusal(say(f"{what}_red", n=code, s=ran[cmd], **facts))
+    return [say("tests_green", c=tests, s=ran[tests]) if tests else say("no_tests")] + mast_plan.proven(reqs, ran, say)
 
 
 def untouched(texts):
@@ -438,9 +463,9 @@ def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, r
 
 
 def close(item, tip, do_push, limit, a):
-    """Отказы, тесты ветки и ревью, затем ff-мердж и одна правка трёх файлов одним коммитом. В его
-    теле — вердикт, строка о тестах, справка, файлы и команда вопроса к сессии `a`. Возвращает
-    диапазон, вердикт ревью и строки о тестах, справке и файлах."""
+    """Отказы, требования, тесты ветки и ревью, затем ff-мердж и одна правка трёх файлов одним коммитом.
+    В его теле — вердикт, строки о тестах и требованиях, справка, файлы и команда вопроса к сессии `a`.
+    Возвращает диапазон, вердикт ревью и строки о тестах, требованиях, справке и файлах."""
     base = git("rev-parse", "HEAD")
     roadmap, done, debt_text = read(ROADMAP), read(DONE), read(DEBT)
     row = parse(roadmap)[0][item]
@@ -468,8 +493,8 @@ def close(item, tip, do_push, limit, a):
         raise Refusal(say("dirty", f=", ".join(dirty.splitlines())))
     if WAITING.search(row["head"]) and not DECIDED.search(row["head"]):
         raise Refusal(say("no_answer", i=item))
-    # Тесты — после дешёвых отказов и до платного ревью
-    told.insert(0, suite(item, tip))
+    # Требования и тесты — после дешёвых отказов и до платного ревью
+    told[:0] = prove(item, tip, promised(item, tip))
     review = verdict(item, base, tip, row["body"], row["head"], do_push, limit, roadmap, done, shown, rules)
     untouched({ROADMAP: roadmap, DONE: done, DEBT: debt_text})
 

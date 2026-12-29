@@ -11,6 +11,10 @@
 - A run longer than the limit is stopped, and the refusal names the limit. The default is 600 s; the `Tests limit: <seconds>` line in the same file changes it.
 - With tests declared, an uncommitted file in the item's worktree is a refusal: with a forgotten `git add` the tests are green for the session, but `main` never gets the file. Add files the run itself leaves behind to `.gitignore`.
 - An edit to `ROADMAP.md`, `DONE.md` or `TECH_DEBT.md` made while the tests and the review are running is no longer overwritten: `mast merge` refuses and names the file.
+- `mast merge` checks the branch's `STATUS.md` before the review: every line of its "Requirements" section has a command that checks it, and `mast merge` runs that command itself; the plan has no open tasks. No command, a failed command or an open task is a refusal with the requirement's number or the task's line. Such a branch used to be merged: two of our own items were closed with a plan where not a single task was marked. The item session writes the section; items without a `STATUS.md` are merged as before.
+- A requirement no command can check is marked `by eye: <what to open and what to see>`. It doesn't hold the merge, but it goes into the `mast merge` output and the closing commit, and the dispatcher forwards it to you. A task that fell away is `- [ ] ~~task~~ — reason`: without a reason it counts as open.
+- `mast merge` doesn't run a prod command from a requirement and refuses: otherwise it would slip past the guard that keeps the dispatcher off prod.
+- Items started before the update: the first merge of a branch whose `STATUS.md` has no "Requirements" section is refused and shows what to add.
 - The dispatcher's "the merge is done, restart" hint no longer arrives while `mast merge` is still running in the background: Claude Code moves a command there once it exceeds its timeout, and merges with tests take longer.
 
 ### Project rules

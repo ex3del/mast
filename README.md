@@ -71,6 +71,7 @@ one more paragraph of instructions, and every fact has exactly one owner.
    `mast free` releases it and names the next one, `mast status` shows who holds what.
 7. **Merge and archive.** The dispatcher merges a ready branch with one command, `mast merge`:
    it runs the branch's tests itself, and a red branch isn't merged whatever the session wrote.
+   Neither is one with an open task or a failed check of a requirement from the plan.
    Then a reviewer with a clean context reads the diff, and you do when it's unsure; the closed
    item moves to the archive with its "before → after" measurements, and the sessions whose
    branches the merge has moved get a ready "rebase" text. Only the named branch is merged.
@@ -88,8 +89,8 @@ Each document answers its own question, and every fact has one home.
 - `ROADMAP.md` — the overall plan: open items only, each with a done-criterion that has a
   number, who drives it, and what it depends on. An optional `Unchanged:` line names the
   neighboring behavior the item must keep: break it, and the reviewer won't let the branch in.
-- `docs/roadmap/<A-1>/STATUS.md` — the detailed plan of one item: tasks, a step-by-step
-  journal, issues, decisions made. It survives an agent restart; opened only when the item
+- `docs/roadmap/<A-1>/STATUS.md` — the detailed plan of one item: requirements with the command that
+  checks each, tasks, a step-by-step journal, issues, decisions made. It survives an agent restart; opened only when the item
   needs it.
 - `docs/roadmap/inbox/` — agents' findings nobody has triaged yet.
 
@@ -229,6 +230,18 @@ tests, an uncommitted file in that worktree or a run longer than the limit (`Tes
 — a refusal with the tail of the output. Without the line the merge runs no tests and its output
 says so.
 
+If the item has a `STATUS.md`, the commands of its "Requirements" section run there too, under the
+same limit:
+
+```markdown
+- R1. A 500-row report takes under 3 s — `pytest tests/test_pdf.py -k speed`
+- R2. The table stays inside the margins — by eye: open `out/report.pdf`, page 2
+```
+
+A requirement without a check, a failed command, a prod command or an open task of the plan is a
+refusal. What is marked "by eye" doesn't hold the merge: the dispatcher forwards it to you. The
+script can't tell a weak check — it only sees that the check passed.
+
 A hook won't let the dispatcher run the commands of the `Prod:` line and of the base
 list (`ssh`, `aws s3`, `docker --context`…): it checks prod state through a subagent, and the
 item session deploys after the merge.
@@ -340,7 +353,7 @@ same without writing anything.
 | [`hooks.json`](plugins/en/hooks/hooks.json) | the wiring: `SessionStart` → `core.py` with the plugin's language and `dispatcher.py` (the role by the session's name and the session brief); `AskUserQuestion`, Edit or Write → `dispatcher.py`; Bash before a git command or an external tool's command (`ssh`, `aws`, `docker`, `curl`, `bash`…) and after any command → `roadmap_watch.py`; an edit to `ROADMAP.md` or `DONE.md` → `roadmap_lint.py` |
 | [`hooks/core.py`](hooks/core.py) | injects the core or the one-line hint |
 | [`hooks/dispatcher.py`](hooks/dispatcher.py) | in any session denies edits to `ROADMAP.md`, `docs/roadmap/DONE.md` and `TECH_DEBT.md` in a worktree, Write to `docs/superpowers/` in a project with `ROADMAP.md`, and before a git command (via `roadmap_watch.py`) — `git merge` of an item branch and a commit of roadmap files from a worktree; in a `<project>-dispatch` session (or with `MAST_ROLE=dispatcher`) denies `AskUserQuestion` and Edit/Write in the main copy outside `ROADMAP.md`, `docs/roadmap/**` and `TECH_DEBT.md`; in a session in `.claude/worktrees/X-N` denies `AskUserQuestion`; at session start prints a brief: to a session in `.claude/worktrees/X-N` — its item's line from the main copy and the path to `STATUS.md`, to the dispatcher — the output of `mast status` |
-| [`hooks/mast.py`](hooks/mast.py) | `mast start X-N` — starts an item in one command: refuses an unready item, overlapping paths, `sonnet` on an opus zone, `fable` for `sonnet`; the "in progress" line as a commit, a background session, `claude attach <id>`. `mast merge X-N` — merges an item's branch in one command: the checks, the branch's tests by the `Tests:` command from `.claude/mast.md`, a clean-context review, the thesis in `DONE.md`, the line out of `ROADMAP.md`, the check date in rules with `checked:`, the session's brief with the files and the command to ask it, cleanup of closed items after an hour, a "rebase" text for the branches the merge moved. `mast status` — cross-checks sessions, in-progress items and worktrees: abandoned, orphans, strays, quiet sessions, closed items with a live session, `waiting on human`, `inbox/`, rules whose files changed after their `checked:` date, `paths:` no file matches, and the board of shared resources; changes nothing. `mast hold` and `mast free` — the queue for a shared resource (`hold.py`). The output texts live in [`hooks/mast_texts.py`](hooks/mast_texts.py), the `paths:` patterns and the rule check in [`hooks/mast_rules.py`](hooks/mast_rules.py) |
+| [`hooks/mast.py`](hooks/mast.py) | `mast start X-N` — starts an item in one command: refuses an unready item, overlapping paths, `sonnet` on an opus zone, `fable` for `sonnet`; the "in progress" line as a commit, a background session, `claude attach <id>`. `mast merge X-N` — merges an item's branch in one command: the checks, the requirements and open tasks from `STATUS.md`, the branch's tests by the `Tests:` command from `.claude/mast.md`, a clean-context review, the thesis in `DONE.md`, the line out of `ROADMAP.md`, the check date in rules with `checked:`, the session's brief with the files and the command to ask it, cleanup of closed items after an hour, a "rebase" text for the branches the merge moved. `mast status` — cross-checks sessions, in-progress items and worktrees: abandoned, orphans, strays, quiet sessions, closed items with a live session, `waiting on human`, `inbox/`, rules whose files changed after their `checked:` date, `paths:` no file matches, and the board of shared resources; changes nothing. `mast hold` and `mast free` — the queue for a shared resource (`hold.py`). The output texts live in [`hooks/mast_texts.py`](hooks/mast_texts.py), the `paths:` patterns and the rule check in [`hooks/mast_rules.py`](hooks/mast_rules.py), the `STATUS.md` parsing in [`hooks/mast_plan.py`](hooks/mast_plan.py) |
 | [`bin/mast`](plugins/en/bin/mast) | the wrapper: the platform puts the plugin's `bin/` on the Bash tool's `PATH`, so `mast` is a bare command |
 | [`hooks/restart.py`](hooks/restart.py) | after `mast merge` (via `roadmap_watch.py`) hints a dispatcher whose context exceeds the threshold to restart with `/clear`; the threshold is `Restart threshold` in `.claude/mast.md`, 500k tokens without it |
 | [`hooks/neighbour.py`](hooks/neighbour.py) | before `git commit`, `stash`, `checkout`, `rebase` (via `roadmap_watch.py`) denies the command while another session from `claude agents` is working in the same copy, and names it; once agreed, the mark `MAST_AGREED=<start of its sessionId>` before `git` lets the command through |
