@@ -70,9 +70,10 @@ one more paragraph of instructions, and every fact has exactly one owner.
    GPU, a test database — they split themselves, by a queue: `mast hold` takes it or gets in line,
    `mast free` releases it and names the next one, `mast status` shows who holds what.
 7. **Merge and archive.** The dispatcher merges a ready branch with one command, `mast merge`:
-   before the merge a reviewer with a clean context reads the diff, and you do when it's unsure;
-   the closed item moves to the archive with its "before → after" measurements, and the sessions
-   whose branches the merge has moved get a ready "rebase" text. Only the named branch is merged.
+   it runs the branch's tests itself, and a red branch isn't merged whatever the session wrote.
+   Then a reviewer with a clean context reads the diff, and you do when it's unsure; the closed
+   item moves to the archive with its "before → after" measurements, and the sessions whose
+   branches the merge has moved get a ready "rebase" text. Only the named branch is merged.
    The session writes you a brief — what was done and what to check by eye — the dispatcher
    forwards it right away, and for another hour the session answers your questions from the cache.
 8. **Memory lives in documents.** Decisions, debts, and rules are written down next to the
@@ -213,11 +214,18 @@ without touching anything — a forced dry run, useful to see what the command
 would propose to a project you're not ready to hand it yet.
 
 The plugin's settings for the project live in a separate file, `.claude/mast.md`: the
-dispatcher's thresholds and a `Prod:` line with the commands the project considers prod —
-they go to a server, a data store, an experiment tracker. The command finds such commands in
-scripts, the `Makefile` and CI and proposes the line from what it found; whatever it missed,
-you add yourself. The file isn't loaded into sessions' context; only the plugin's scripts
-read it. A hook won't let the dispatcher run the commands of the `Prod:` line and of the base
+dispatcher's thresholds, a `Tests:` line with the command for the whole test suite and a `Prod:`
+line with the commands the project considers prod — they go to a server, a data store, an
+experiment tracker. The command finds both in scripts, the `Makefile` and CI and proposes the
+lines from what it found; whatever it missed, you add yourself. The file isn't loaded into
+sessions' context; only the plugin's scripts read it.
+
+`mast merge` runs the command of the `Tests:` line before the review, in the item's worktree. Red
+tests, an uncommitted file in that worktree or a run longer than the limit (`Tests limit: 600 s`)
+— a refusal with the tail of the output. Without the line the merge runs no tests and its output
+says so.
+
+A hook won't let the dispatcher run the commands of the `Prod:` line and of the base
 list (`ssh`, `aws s3`, `docker --context`…): it checks prod state through a subagent, and the
 item session deploys after the merge.
 
@@ -319,7 +327,7 @@ same without writing anything.
 | [`rule.template.md`](plugins/en/locales/en/templates/rule.template.md) | `.claude/rules/example.md` — an example rule with `paths:` |
 | [`context7.rule.template.md`](plugins/en/locales/en/templates/context7.rule.template.md) | `.claude/rules/context7.md` — library docs through the tool, not from memory |
 | [`dispatch.rule.template.md`](plugins/en/locales/en/templates/dispatch.rule.template.md) | `.claude/rules/dispatch.md` — the zones that always run on `opus` |
-| [`mast.template.md`](plugins/en/locales/en/templates/mast.template.md) | `.claude/mast.md` — the project's settings for the plugin's scripts: the silence and restart thresholds, prod commands |
+| [`mast.template.md`](plugins/en/locales/en/templates/mast.template.md) | `.claude/mast.md` — the project's settings for the plugin's scripts: the silence and restart thresholds, the test command and its limit, prod commands |
 
 ### Hooks and plumbing
 
@@ -328,7 +336,7 @@ same without writing anything.
 | [`hooks.json`](plugins/en/hooks/hooks.json) | the wiring: `SessionStart` → `core.py` with the plugin's language and `dispatcher.py` (the role by the session's name and the session brief); `AskUserQuestion`, Edit or Write → `dispatcher.py`; Bash before a git command or an external tool's command (`ssh`, `aws`, `docker`, `curl`, `bash`…) and after any command → `roadmap_watch.py`; an edit to `ROADMAP.md` or `DONE.md` → `roadmap_lint.py` |
 | [`hooks/core.py`](hooks/core.py) | injects the core or the one-line hint |
 | [`hooks/dispatcher.py`](hooks/dispatcher.py) | in any session denies edits to `ROADMAP.md`, `docs/roadmap/DONE.md` and `TECH_DEBT.md` in a worktree, Write to `docs/superpowers/` in a project with `ROADMAP.md`, and before a git command (via `roadmap_watch.py`) — `git merge` of an item branch and a commit of roadmap files from a worktree; in a `<project>-dispatch` session (or with `MAST_ROLE=dispatcher`) denies `AskUserQuestion` and Edit/Write in the main copy outside `ROADMAP.md`, `docs/roadmap/**` and `TECH_DEBT.md`; in a session in `.claude/worktrees/X-N` denies `AskUserQuestion`; at session start prints a brief: to a session in `.claude/worktrees/X-N` — its item's line from the main copy and the path to `STATUS.md`, to the dispatcher — the output of `mast status` |
-| [`hooks/mast.py`](hooks/mast.py) | `mast start X-N` — starts an item in one command: refuses an unready item, overlapping paths, `sonnet` on an opus zone, `fable` for `sonnet`; the "in progress" line as a commit, a background session, `claude attach <id>`. `mast merge X-N` — merges an item's branch in one command: the checks, a clean-context review, the thesis in `DONE.md`, the line out of `ROADMAP.md`, the check date in rules with `checked:`, the session's brief with the files and the command to ask it, cleanup of closed items after an hour, a "rebase" text for the branches the merge moved. `mast status` — cross-checks sessions, in-progress items and worktrees: abandoned, orphans, strays, quiet sessions, closed items with a live session, `waiting on human`, `inbox/`, rules whose files changed after their `checked:` date, `paths:` no file matches, and the board of shared resources; changes nothing. `mast hold` and `mast free` — the queue for a shared resource (`hold.py`). The output texts live in [`hooks/mast_texts.py`](hooks/mast_texts.py) |
+| [`hooks/mast.py`](hooks/mast.py) | `mast start X-N` — starts an item in one command: refuses an unready item, overlapping paths, `sonnet` on an opus zone, `fable` for `sonnet`; the "in progress" line as a commit, a background session, `claude attach <id>`. `mast merge X-N` — merges an item's branch in one command: the checks, the branch's tests by the `Tests:` command from `.claude/mast.md`, a clean-context review, the thesis in `DONE.md`, the line out of `ROADMAP.md`, the check date in rules with `checked:`, the session's brief with the files and the command to ask it, cleanup of closed items after an hour, a "rebase" text for the branches the merge moved. `mast status` — cross-checks sessions, in-progress items and worktrees: abandoned, orphans, strays, quiet sessions, closed items with a live session, `waiting on human`, `inbox/`, rules whose files changed after their `checked:` date, `paths:` no file matches, and the board of shared resources; changes nothing. `mast hold` and `mast free` — the queue for a shared resource (`hold.py`). The output texts live in [`hooks/mast_texts.py`](hooks/mast_texts.py), the `paths:` patterns and the rule check in [`hooks/mast_rules.py`](hooks/mast_rules.py) |
 | [`bin/mast`](plugins/en/bin/mast) | the wrapper: the platform puts the plugin's `bin/` on the Bash tool's `PATH`, so `mast` is a bare command |
 | [`hooks/restart.py`](hooks/restart.py) | after `mast merge` (via `roadmap_watch.py`) hints a dispatcher whose context exceeds the threshold to restart with `/clear`; the threshold is `Restart threshold` in `.claude/mast.md`, 500k tokens without it |
 | [`hooks/neighbour.py`](hooks/neighbour.py) | before `git commit`, `stash`, `checkout`, `rebase` (via `roadmap_watch.py`) denies the command while another session from `claude agents` is working in the same copy, and names it; once agreed, the mark `MAST_AGREED=<start of its sessionId>` before `git` lets the command through |

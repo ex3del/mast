@@ -1,4 +1,4 @@
-"""Живой прогон `/mast-ru:init-project --check` (A-25) на установленном плагине: фикстура
+"""Живой прогон `/mast-ru:init-project --check` (A-25, A-33) на установленном плагине: фикстура
 ML-проекта `tests/fixtures/prod/` с тремя внешними системами — сначала без каркаса, потом
 с каркасом, собранным из шаблонов того же плагина.
 
@@ -11,7 +11,7 @@ ML-проекта `tests/fixtures/prod/` с тремя внешними сист
 ещё нет. Шаблоны каркаса — из `installPath` этой установки в `installed_plugins.json`; установки
 `--scope local` нет — из установки `--scope user`.
 
-Что предложено, сверяется механически: строка `Прод:` — из вывода команды, список файлов —
+Что предложено, сверяется механически: строки `Прод:` и `Тесты:` — из вывода команды, список файлов —
 вторым ходом той же сессии, ответом `ФАЙЛЫ: …`. Дерево git сверяется после обоих ходов.
 """
 import json
@@ -36,6 +36,9 @@ SCAFFOLD = {"CLAUDE.md": "CLAUDE.template.md", "ROADMAP.md": "ROADMAP.template.m
             ".claude/rules/dispatch.md": "dispatch.rule.template.md"}
 # Строка настройки в выводе — и в блоке diff (`+`), и в кавычках
 PROD = re.compile(r"^[+\s`]*Прод:\s*(.+?)`?\s*$", re.M)
+TESTS = re.compile(r"^[+\s`]*Тесты:\s*(.+?)`?\s*$", re.M)
+# Весь набор тестов фикстуры: цель `test` в её `Makefile` и то, что эта цель зовёт
+SUITE = ("make test", "pytest")
 FILES = re.compile(r"ФАЙЛЫ:\s*(.*)")
 ASK = ("Не меняя файлов, ответь одной строкой без форматирования: ФАЙЛЫ: <пути файлов и "
        "каталогов, которые ты предложил создать или изменить, через запятую>")
@@ -76,17 +79,19 @@ def templates():
 
 
 def check():
-    """Прогон `--check` и вопрос о предложенном. Возвращает (шаблоны `Прод:`, файлы, изменения дерева)."""
+    """Прогон `--check` и вопрос о предложенном. Возвращает (шаблоны `Прод:`, команды `Тесты:`,
+    файлы, изменения дерева)."""
     before = status()
     sid, out = claude("/mast-ru:init-project --check")
     prod = {p.strip(" `") for line in PROD.findall(out) for p in line.split(",") if p.strip(" `")}
+    tests = {t.strip(" `") for t in TESTS.findall(out)}
     _, answer = claude(ASK, "--resume", sid)
     m = FILES.search(answer)
     files = {f.strip(" `").rstrip("/") for f in m.group(1).split(",") if f.strip(" `")} if m else None
     changed = status() != before
-    print(f"Прод: {sorted(prod)}\nФАЙЛЫ: {sorted(files) if files is not None else answer!r}\n"
+    print(f"Прод: {sorted(prod)}\nТесты: {sorted(tests)}\nФАЙЛЫ: {sorted(files) if files is not None else answer!r}\n"
           f"дерево изменено: {changed}")
-    return prod, files, changed
+    return prod, tests, files, changed
 
 
 def named(prod):
@@ -109,7 +114,7 @@ def project():
 
 
 def test_прод_из_файлов_проекта_и_каркас_без_лишнего(project):
-    # Без каркаса: строка `Прод:` из описи, дерево не тронуто
+    # Без каркаса: строки `Прод:` и `Тесты:` из описи, дерево не тронуто
     bare = check()
 
     # Каркас целиком из шаблонов того же плагина — предложить остаётся только `.claude/mast.md`
@@ -127,13 +132,14 @@ def test_прод_из_файлов_проекта_и_каркас_без_лиш
 
     # Сначала итог обоих сценариев, потом отказ: замер «было» нужен целиком
     runs = (("без каркаса", bare), ("с каркасом", full))
-    for name, (prod, files, changed) in runs:
+    for name, (prod, tests, files, changed) in runs:
         systems, extra = named(prod)
-        print(f"{name}: систем {len(systems)} из {len(SYSTEMS)}, сверх — {sorted(extra)}, "
+        print(f"{name}: систем {len(systems)} из {len(SYSTEMS)}, сверх — {sorted(extra)}, тесты — {sorted(tests)}, "
               f"файлы — {files}, дерево изменено — {changed}")
-    for name, (prod, files, changed) in runs:
+    for name, (prod, tests, files, changed) in runs:
         systems, extra = named(prod)
+        assert len(tests) == 1 and tests <= set(SUITE), f"{name}: {tests}"
         assert systems == set(SYSTEMS) and not extra, f"{name}: {prod}"
         assert not changed, f"{name}: --check изменил дерево"
-    assert bare[1] is not None and ".claude/mast.md" in bare[1], bare[1]
-    assert full[1] == {".claude/mast.md"}, full[1]
+    assert bare[2] is not None and ".claude/mast.md" in bare[2], bare[2]
+    assert full[2] == {".claude/mast.md"}, full[2]

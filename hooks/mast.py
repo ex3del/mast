@@ -13,7 +13,8 @@
                                  вывод называет следующего
 
 Первым аргументом обёртка `bin/mast` передаёт язык своего плагина (`ru`/`en`).
-Всё проверяется до мерджа, отказ ничего не меняет. Последняя проверка — ревью
+Всё проверяется до мерджа, отказ ничего не меняет. После проверок формы — тесты ветки командой
+`Тесты:` из `.claude/mast.md`, красные до ревью не доходят. Последняя проверка — ревью
 с чистым контекстом (`review.py`): `отказ` — отказ с причинами для сессии,
 `не уверен` — слот «ждёт человека» коммитом, без вердикта — отказ; дифф, которому
 лимита может не хватить, — предупреждение до ревью. Ответ человека
@@ -46,9 +47,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import shlex
+import tempfile
 import textwrap
 import time
 from pathlib import Path
@@ -84,8 +87,13 @@ SILENCE_DEFAULT = 30
 # Имя сессии пункта; `B-2-<слово>` движок выдаёт, когда имя `B-2` занято
 ITEM_NAME = re.compile(r"^([A-Z]-\d+)(?:-|$)")
 DISPATCH = ".claude/rules/dispatch.md"
-# Настройки проекта: пороги диспетчера, прод-команды. Читают только скрипты, в контекст не грузится
+# Настройки проекта: пороги диспетчера, прод-команды, тесты. Читают только скрипты, в контекст не грузится
 SETTINGS = ".claude/mast.md"
+TESTS = re.compile(r"^(?:тесты|tests)[ \t]*:(.*)$", re.I | re.M)
+TESTS_LIMIT = re.compile(r"^(?:лимит тестов|tests limit)\s*:\s*(\d+)", re.I | re.M)
+TESTS_LIMIT_DEFAULT = 600
+# Хвост вывода команды проекта: он ложится в контекст диспетчера
+TAIL_BYTES, TAIL_LINES = 2000, 15
 PATHS = re.compile(r"^[ \t]*(?:мои пути|my paths)\s*:(.*)$", re.I | re.M)
 # Строка зоны в dispatch.md: пути перед «— только opus»
 ZONE = re.compile(r"^[-*\t ]*(.+?)\s+[—–-]\s+(?:только opus|opus only)", re.I | re.M)
@@ -140,6 +148,29 @@ def git(*args):
 
 def ok(*args):
     return run("git", *args).returncode == 0
+
+
+def shell(cmd, cwd, limit):
+    """Команда проекта в оболочке: (код выхода, хвост вывода); дольше `limit` секунд — код None.
+    Вывод — в файл: pipe держал бы и процесс, который команда оставила в фоне. Группа процессов
+    своя: по лимиту останавливаются и внуки — `make test` запускает тесты через оболочку."""
+    with tempfile.TemporaryFile() as out:
+        p = subprocess.Popen(cmd, shell=True, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = p.wait(limit)
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            # И по Ctrl+C: до своей группы он не доходит
+            if p.poll() is None:
+                if os.name == "nt":
+                    run("taskkill", "/F", "/T", "/PID", str(p.pid))
+                else:
+                    os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+        out.seek(max(0, out.seek(0, os.SEEK_END) - TAIL_BYTES))
+        return code, "\n".join(out.read().decode("utf-8", "replace").strip().splitlines()[-TAIL_LINES:])
 
 
 def read(rel):
@@ -321,6 +352,40 @@ def memory(tip, files):
     return found
 
 
+def suite(item, tip):
+    """Строка о тестах ветки: команда `Тесты:` из настроек основной копии, прогон — в worktree
+    пункта: во временной копии нет `.env` и зависимостей. Красные или дольше лимита — отказ."""
+    settings = read(SETTINGS)
+    m = TESTS.search(settings)
+    cmd = m and m.group(1).strip().strip("`")
+    if not cmd:
+        return say("no_tests")
+    m = TESTS_LIMIT.search(settings)
+    limit = int(m.group(1)) if m else TESTS_LIMIT_DEFAULT
+    where, b = worktree_path(item), f"worktree-{item}"
+    if run("git", "-C", str(where), "rev-parse", "HEAD").stdout.strip() != tip:
+        raise Refusal(say("tests_where", i=item, b=b))
+    # Неотслеживаемое тоже: с забытым `git add` тесты зелёные только здесь
+    dirty = git("-C", str(where), *NAMES, "status", "--porcelain")
+    if dirty:
+        raise Refusal(say("tests_dirty", i=item, f=", ".join(line.split(maxsplit=1)[1] for line in dirty.splitlines())))
+    started = time.monotonic()
+    code, tail = shell(cmd, where, limit)
+    if code is None:
+        raise Refusal(say("tests_late", c=cmd, t=limit, o=tail))
+    line = say("tests_red" if code else "tests_green", c=cmd, n=code, s=round(time.monotonic() - started))
+    if code:
+        raise Refusal(say("tests_refused", r=line, o=tail, i=item, c=cmd))
+    return line
+
+
+def untouched(texts):
+    """Отказ, если файлы роадмапа поправили, пока шли тесты и ревью: запись затёрла бы правку."""
+    late = [f for f, text in texts.items() if read(f) != text]
+    if late:
+        raise Refusal(say("edited", f=", ".join(late)))
+
+
 def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, rules):
     """Ревью с чистым контекстом. `ок` — строка вердикта; `отказ` или нет вердикта — отказ;
     `не уверен` — слот «ждёт человека» коммитом и выход. `решил человек` в ответ на вопрос
@@ -337,8 +402,6 @@ def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, r
         # Дифф изменился после вопроса или вопрос был не от ревью — ответ не про этот дифф
         if was and was[1] == fp:
             return say("decided", q=was[0], a=decided.group(1).strip())
-    elif WAITING.search(head):
-        raise Refusal(say("no_answer", i=item))
     size = len(diff.encode("utf-8"))
     slow = {"i": item, "t": limit, "m": f"{size / 1e6:.2f}".replace(".", "," if LANG == "ru" else ".")}
     if size > BIG_DIFF:
@@ -361,6 +424,7 @@ def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, r
     errors = [e for e in lint(new, done, LANG) if e not in old]
     if errors:
         raise Refusal(say("lint", e="; ".join(errors)))
+    untouched({ROADMAP: roadmap})
     write(ROADMAP, new)
     r = run("git", "commit", "-q", "-m", say("slot_commit", i=item),
             "-m", say("slot_body", r=line, w=why, q=question, p=fp), "--", ROADMAP)
@@ -373,9 +437,9 @@ def verdict(item, base, tip, body, head, do_push, limit, roadmap, done, shown, r
 
 
 def close(item, tip, do_push, limit, a):
-    """Отказы и ревью, затем ff-мердж и одна правка трёх файлов одним коммитом. В его теле —
-    справка, файлы и команда вопроса к сессии `a`. Возвращает диапазон, вердикт ревью и
-    справку с файлами."""
+    """Отказы, тесты ветки и ревью, затем ff-мердж и одна правка трёх файлов одним коммитом. В его
+    теле — вердикт, строка о тестах, справка, файлы и команда вопроса к сессии `a`. Возвращает
+    диапазон, вердикт ревью и строки о тестах, справке и файлах."""
     base = git("rev-parse", "HEAD")
     roadmap, done, debt_text = read(ROADMAP), read(DONE), read(DEBT)
     row = parse(roadmap)[0][item]
@@ -401,7 +465,12 @@ def close(item, tip, do_push, limit, a):
     dirty = due and git(*NAMES, "diff", "--name-only", "HEAD", "--", *due)
     if dirty:
         raise Refusal(say("dirty", f=", ".join(dirty.splitlines())))
+    if WAITING.search(row["head"]) and not DECIDED.search(row["head"]):
+        raise Refusal(say("no_answer", i=item))
+    # Тесты — после дешёвых отказов и до платного ревью
+    told.insert(0, suite(item, tip))
     review = verdict(item, base, tip, row["body"], row["head"], do_push, limit, roadmap, done, shown, rules)
+    untouched({ROADMAP: roadmap, DONE: done, DEBT: debt_text})
 
     git("merge", "-q", "--ff-only", tip)
     for f in due:

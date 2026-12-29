@@ -62,8 +62,9 @@ There are five, and they hold for the whole scenario below, not only for finding
    commands, the test framework, the conventions and the root folders are taken from the
    project's files; whatever isn't in the files stays a `<...>` placeholder for the human. A
    guess about the test command costs more than an empty slot: acceptance is run against it
-   later. The `Prod:` line names only the external systems found in the project's files; the
-   human adds the missing ones.
+   later, and so is every `mast merge`. The `Tests:` line is only a command from the project's
+   files: none there — no line. The `Prod:` line names only the external systems found in the
+   project's files; the human adds the missing ones.
 
 ## Step 1. Survey
 
@@ -110,7 +111,7 @@ Collect and briefly show the human:
 - **The model rule** — whether `.claude/rules/dispatch.md` already exists (the seventh artifact,
   also separate, see step 2). No file — the project runs entirely on the stronger model for now.
 - **The MAST settings** — whether `.claude/mast.md` already exists (the eighth artifact, see
-  step 2) and has a `Prod:` line.
+  step 2) and has the `Tests:` and `Prod:` lines.
 - **External systems** — commands that leave the developer's machine: for a server, a data
   store, an experiment tracker. Search the project's files — scripts (`*.sh`, `*.ps1`, `*.bat`,
   `*.py`, `*.ipynb`), `Makefile`, CI configs, `docker-compose*.yml`, `.dvc/config` — for
@@ -205,16 +206,24 @@ only they know where the project hurts. The file already exists — it counts as
 isn't compared against the template.
 
 **The MAST settings — the eighth artifact, with its own question too.** `.claude/mast.md` holds
-the dispatcher's thresholds and the project's prod commands; it isn't loaded into sessions'
-context, only the plugin's scripts read it. No file yet — offer a copy of `mast.template.md`
-with a `Prod:` line at its end: the patterns from the survey separated by commas, one pattern
-per command found. A pattern is the start of the command as written in the file, up to and
-including the resource name: `ssh train-box`, `aws s3 cp s3://ml-datasets`. The diff is the whole
-text. The survey found no external systems — the file is offered without a `Prod:` line: the
-thresholds in it are needed anyway. The file exists, has no `Prod:` line, and external systems
-were found — a diff adding one line: the file already exists (guardrails 2 and 3). The `Prod:`
-line is already there — the file is in place and isn't compared against the survey. In the
-question, say that the human adds any missed systems themselves.
+the dispatcher's thresholds, the test command and the project's prod commands; it isn't loaded
+into sessions' context, only the plugin's scripts read it. No file yet — offer a copy of
+`mast.template.md` with two lines from the survey at its end, each from the start of the line:
+
+- `Tests:` — the command for the whole test suite as written in the project's files: a `Makefile`
+  or `justfile` target, the manifest's `scripts`, a CI step, a `README.md` section. One command,
+  from the project root, that exits by itself — no watch mode. In the question, say that
+  `mast merge` will run it before every merge and red tests stop the merge. The survey found no
+  command — no line.
+- `Prod:` — patterns separated by commas, one pattern per command found. A pattern is the start
+  of the command as written in the file, up to and including the resource name: `ssh train-box`,
+  `aws s3 cp s3://ml-datasets`. The survey found no external systems — no line. In the question,
+  say that the human adds any missed systems themselves.
+
+The diff is the whole text. Neither line — the file is offered anyway: the thresholds in it are
+needed anyway. The file exists but lacks a line the survey found something for — a diff adding
+that line: the file already exists (guardrails 2 and 3). A line that is already there isn't
+compared against the survey.
 
 **Findings that conflict or are due to be carried over** — each gets its own "was → would become"
 diff and its own separate question; the answers to them are independent:
@@ -239,7 +248,7 @@ If there is one finding but several decisions inside it (three pieces to move ou
 `CLAUDE.md`, for example) — then there are several questions too, and the human may accept some
 and reject others. No candidate file for any row of the table, all five artifacts already in
 place, `.claude/rules/context7.md` already there as well, and `.claude/mast.md` exists with no
-`Prod:` line to add — report that the scaffold already
+`Tests:` or `Prod:` line to add — report that the scaffold already
 matches the reference, and stop the scenario without questions.
 
 Nothing is written to any file that already exists without a question about that very file
@@ -267,7 +276,7 @@ a finding) but at the file itself (guardrail 2):
   create them anyway, but warn the human in one line: these files will land on top of
   uncommitted changes;
 - **the file already existed and you change it in place** — a long `CLAUDE.md`, a rule without
-  `paths:`, appending a line to an existing `.gitignore` or a `Prod:` line to an existing
+  `paths:`, appending a line to an existing `.gitignore` or `Tests:` and `Prod:` lines to an existing
   `.claude/mast.md`, an already existing `ROADMAP.md`,
   deleting a transferred original (`git rm`, and only after its copy has been written).
   Apply only if the tree at step 1 was clean. It was dirty — don't apply this edit at all, tell

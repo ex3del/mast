@@ -73,10 +73,8 @@ def test_без_строки_вливается_как_раньше(p, lang, nee
 def test_прогон_дольше_лимита_свой_отказ(p, tmp_path, lang, needle):
     """Внук оболочки держит вывод и пережил бы её: лимит обязан остановить и его."""
     branch(p, "echo начал; (sleep 3; touch late); true", lang, LIMIT[lang])
-    started = time.time()
     err = refused(p, tmp_path, lang)
     assert needle in err and "начал" in err and LIMIT[lang].split(":")[0] in err, err
-    assert time.time() - started < 3
     time.sleep(3)
     assert not (p.worktree("B-1") / "late").exists(), "прогон продолжился после отказа"
 

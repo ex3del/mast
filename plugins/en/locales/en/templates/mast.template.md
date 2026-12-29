@@ -1,6 +1,6 @@
 # MAST settings
 
-Only the plugin's scripts read this file — `mast status` and the hooks. It is not loaded into
+Only the plugin's scripts read this file — `mast` and the hooks. It is not loaded into
 sessions' context: rules for the agent live in `.claude/rules/`, settings live here. A setting
 is a `Key: value` line from the start of the line; without the line the default applies. Both
 plugins, `mast` and `mast-ru`, understand the keys in English and in Russian.
@@ -18,6 +18,22 @@ After `mast merge` a dispatcher whose context exceeds the threshold gets a hint:
 `/clear`. 500k is measured on a 1M window: auto-compaction there hits at 667k, and between
 merges the context grew by up to 162k. For a model with a smaller window, set the threshold
 below its auto-compaction.
+
+## Tests
+
+The command that runs the project's whole test suite. The setting is the key `Tests` and the
+command as typed at the project root: `pytest`, `make test`, `npm test`. There is one command
+and it exits by itself, no watch mode; join several suites with `&&`. Without the line
+`mast merge` merges with no test run and says so in its output.
+
+Tests limit: 600 s
+
+`mast merge` runs the command before the review, in the item's worktree: the dependencies and
+`.env` are already there. Red tests, a run longer than the limit or an uncommitted file in that
+worktree — a refusal, `main` doesn't move. It takes the command from this file in the main
+copy: a change to the line in an item's branch applies once that branch is merged. If the tests
+and the review together take over 10 minutes, run `mast merge` in the background: Bash holds a
+command no longer.
 
 ## Prod
 

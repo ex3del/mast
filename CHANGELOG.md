@@ -2,6 +2,20 @@
 
 *Read this in Russian: [CHANGELOG.ru.md](CHANGELOG.ru.md)*
 
+## 4.2.0 — upcoming
+
+### Merging
+
+- `mast merge` runs the branch's tests itself — before the review, in the item's worktree. Red tests are a refusal with the command and the tail of the output, and no review is spent on such a branch. "The whole suite is green" used to be the session's word. Declare your project's command as a `Tests: <command>` line in `.claude/mast.md`, or run `/mast:init-project`: it proposes the line from the project's files. Without the line merging works as before, and the output and the closing commit say that the tests were not run.
+- The command and the result of the run go into the item's closing commit.
+- A run longer than the limit is stopped, and the refusal names the limit. The default is 600 s; the `Tests limit: <seconds>` line in the same file changes it.
+- With tests declared, an uncommitted file in the item's worktree is a refusal: with a forgotten `git add` the tests are green for the session, but `main` never gets the file. Add files the run itself leaves behind to `.gitignore`.
+- An edit to `ROADMAP.md`, `DONE.md` or `TECH_DEBT.md` made while the tests and the review are running is no longer overwritten: `mast merge` refuses and names the file.
+
+### Project rules
+
+- In the evening `mast status` no longer misses an edit that a colleague in an eastern time zone made the day after the rule's check date: the answer used to depend on the time of day.
+
 ## 4.1.0 — 2026-12-22
 
 ### Merging

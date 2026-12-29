@@ -49,6 +49,33 @@ T = {
     "v_refuse": ("отказ", "refused"),
     "v_unsure": ("не уверен", "unsure"),
     "review": ("ревью: {v} · {t} токенов", "review: {v} · {t} tokens"),
+    "no_tests": ("тесты не запускались: в `.claude/mast.md` нет строки `Тесты: <команда>`",
+                 "tests were not run: `.claude/mast.md` has no `Tests: <command>` line"),
+    "tests_green": ("тесты: `{c}` зелёные, {s} с", "tests: `{c}` are green, {s} s"),
+    "tests_red": ("тесты: `{c}` красные, код {n}, {s} с", "tests: `{c}` are red, exit code {n}, {s} s"),
+    "tests_refused": ("{r}\n{o}\nВерни сессии {i} через SendMessage: «Тесты ветки красные: `{c}`. Исправь, "
+                      "прогони весь набор тестов и напиши, что готов»",
+                      "{r}\n{o}\nSend the {i} session via SendMessage: \"The branch tests are red: `{c}`. Fix it, "
+                      "run the whole test suite and report ready.\""),
+    "tests_late": ("тесты не уложились в {t} с: `{c}`\n{o}\nПрогон остановлен. Лимит — строка `Лимит тестов: <с>` "
+                   "в `.claude/mast.md`; тесты и ревью вместе дольше 10 минут — запускай `mast merge` фоном: "
+                   "Bash держит команду не дольше",
+                   "the tests did not fit in {t} s: `{c}`\n{o}\nThe run is stopped. The limit is the "
+                   "`Tests limit: <s>` line in `.claude/mast.md`; if the tests and the review together take over "
+                   "10 minutes, run `mast merge` in the background: Bash holds a command no longer"),
+    "tests_where": ("тесты гонять негде: worktree `.claude/worktrees/{i}` нет или он не на вершине {b}. Нет — "
+                    "`git worktree add .claude/worktrees/{i} {b}`, есть — сессия {i} переключает его на свою ветку",
+                    "nowhere to run the tests: worktree `.claude/worktrees/{i}` is missing or not at the tip of {b}. "
+                    "Missing — `git worktree add .claude/worktrees/{i} {b}`, present — the {i} session switches it "
+                    "back to its branch"),
+    "tests_dirty": ("в worktree {i} незакоммиченное: {f} — тесты проверили бы не то, что вливается. Сессия {i} "
+                    "коммитит или убирает это; файл оставил сам прогон — ему место в `.gitignore`",
+                    "uncommitted in the {i} worktree: {f} — the tests would check something other than what is "
+                    "merged. The {i} session commits or drops it; if the test run left the file, it belongs in "
+                    "`.gitignore`"),
+    "edited": ("пока шли тесты и ревью, изменился {f} — закоммить правку, сессия пункта сделает rebase, и повтори",
+               "{f} changed while the tests and the review were running — commit the edit, the item session "
+               "rebases, then retry"),
     "no_verdict": ("нет вердикта ревью — без него не вливаю: {e}", "no review verdict — not merging without one: {e}"),
     "big_diff": ("{i}: дифф {m} МБ — ревью может не уложиться в {t} с. Лимит — "
                  "`--review-timeout <с>` или MAST_REVIEW_TIMEOUT; больше 600 с — запускай фоном: "
