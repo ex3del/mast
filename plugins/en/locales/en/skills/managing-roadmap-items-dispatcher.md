@@ -12,7 +12,7 @@ After every restart and before starting new sessions — `mast status`. Don't de
 
 | Ask | Decide yourself |
 |---|---|
-| change an item's "Done when" | a duplicate → add to the existing item |
+| change an item's "Done when" or `Unchanged` | a duplicate → add to the existing item |
 | drop an item, merge items with different goals | a section, a number, `Depends on` for a new finding |
 | two in-progress items touch the same paths — which to stop | split a finding into items, if all of them share one goal |
 | delete a branch with unmerged commits, force-push | the order of starting and merging |
@@ -70,7 +70,7 @@ Don't give `fable` as advisor to a session running `sonnet`: subagents inherit t
 mast start B-2 [--force "reason"] [--no-push] ["tail"]
 ```
 
-The model is `opus` with advisor `fable`; `--model sonnet` — only after a downgrade ("Which model an item gets"). Before the start, the line gets why the item exists, what was rejected, the constraints; the session writes the plan. The tail — what moved in `main`. `--force` — by the human's decision. The last line of the output goes to the human.
+The model is `opus` with advisor `fable`; `--model sonnet` — only after a downgrade ("Which model an item gets"). Before the start, the line gets why the item exists, what was rejected, the constraints, `Unchanged:`; the session writes the plan. The tail — what moved in `main`. `--force` — by the human's decision. The last line of the output goes to the human.
 
 ## Merging
 

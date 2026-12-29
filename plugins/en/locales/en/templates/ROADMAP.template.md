@@ -8,4 +8,5 @@ Holds only what's open: `planned`, `🔨 in progress`. Closed and dropped items 
 
 - **A-1** <short item title> — planned · —
   My paths: `<path/**>`
+  Unchanged: <neighboring behavior that is easy to break; nothing to name — drop the line>
   Done when: <criterion with a number; "500 rows < 3s" is a made-up example — put your own measured number>

@@ -8,6 +8,10 @@ paths:
 
 - <one rule: what always happens here and why>
 
+## How it works now
+
+- <what the code does today, 5–10 lines; the item that changes the behavior edits it>
+
 <!-- checked: is the day the rule was checked against the files in paths: (YYYY-MM-DD). Fill it in
      once the rule is written; after that mast merge sets the date, and mast status names a rule
      that fell behind.

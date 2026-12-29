@@ -31,6 +31,7 @@ This part is shared by both: invariants, the line format, the archive, decisions
 - **B-4** Export reports to PDF — 🔨 in progress · `worktree-B-4` · session `B-4` · since 08.09
   Depends on: B-2
   My paths: reports/**, api/routes/export.py
+  Unchanged: the CSV export, the order of rows in a report.
   Done when: a 500-row report renders in < 3s, peak memory < 300 MB.
 ```
 
@@ -43,6 +44,7 @@ This part is shared by both: invariants, the line format, the archive, decisions
 | `waiting on human` | if awaiting an answer | the last slot of the head: `· waiting on human: <question>`. Set and removed by the main copy; the list — `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/roadmap_lint.py --waiting ROADMAP.md`, a slot without a question is a lint error |
 | `Depends on` | if waiting | only the form `Depends on: B-2, A-3`: "blocks" or "waiting on" isn't seen by the check |
 | `My paths` | in progress | what the item touches. It sets the bar for a new item and blocks running a neighbor in parallel |
+| `Unchanged` | if there is something to name | neighboring behavior that is easy to break on the item's own paths: "a new order is created as before". The `mast merge` reviewer refuses if it is broken. Don't write "break nothing": there is nothing to check it against |
 | Done when | always | with a number. This line is the source of truth |
 
 **Ready to take** — `planned`, and every dependency is **closed**: either `done`, or in `DONE.md` outside the "Dropped" subsection. A dependency that was dropped is not satisfied — the work was abandoned, so the item waits on a human decision rather than a start: `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/roadmap_lint.py --ready ROADMAP.md`. `Depends on` isn't cleared once the dependency closes.

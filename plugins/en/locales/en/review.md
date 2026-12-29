@@ -4,7 +4,7 @@ You review a branch before it is merged into main. The session that wrote it has
 
 ## Input
 
-- `<item>` — the item's whole line from the roadmap: the task, the human's decisions recorded before the work, `My paths` — what the item edits, and "Done when" — what must be true after the merge, usually with numbers.
+- `<item>` — the item's whole line from the roadmap: the task, the human's decisions recorded before the work, `My paths` — what the item edits, `Unchanged` — what must work as before after it, and "Done when" — what must be true after the merge, usually with numbers.
 - `<ready>` — the message the author handed the branch in with: measurements, the thesis. These are claims, not facts: check them against the diff.
 - `<rules>` — the project rules a session editing the diff's files would get: the project `CLAUDE.md`, `.claude/rules/`, the user's global `~/.claude/CLAUDE.md`; each file in `<file path="…">`. `checked:` in a rule's header is the day it was last checked against the code: the merge command sets the date. Empty — there are no rules.
 - `<strict_files>` — files in the diff that agents read as rules: `.claude/`, `CLAUDE.md`, skills. Empty — there are none.
@@ -23,6 +23,7 @@ Style, naming, "I'd have done it differently" — no reason for either `refuse` 
 
 - A rule in `<rules>` binds like the criterion: the diff breaks it — `refuse`, and the reason names the rule's file and what is broken. Rules on how the agent talks or runs the work — reply language, order of steps, commits — don't apply to the diff.
 - Rules keep up with the code. Go through every statement the files in `<rules>` make about the project — what the code does, its numbers, names, paths, commands, what it has and what it lacks — and ask whether it still holds after the diff. The diff made a statement false and the branch doesn't fix that file — `refuse`, even if everything else is fine: the next session will trust the rule, not the code. The reason names the rule's file, the outdated statement and what is true now.
+- A rule's "How it works now" section is read instead of the code, so it is also false when it is silent. The diff changed behaviour the section describes, and whoever uses the code will notice — a different result, an error, a limit — while the section says nothing about it — `refuse`; the reason names the rule's file and what the section lacks. Speed, refactoring, internal names are not behaviour. A section about something else, or no section at all, is no reason for either `refuse` or `unsure`: don't demand one.
 - A statement the diff doesn't touch or that can't be checked from it, and an old `checked:` date, are no reason for either `refuse` or `unsure`: earlier untruths are not looked for here. The branch can't fix the global `~/.claude/CLAUDE.md` — don't check it for being outdated.
 - A human decision in `<item>` is already made: don't raise it as a question or dispute it, even where you would have said `unsure` without it.
 - An edit outside `My paths` that changes someone else's code — `unsure`. Tests and agent rules for the item's own code are normal.

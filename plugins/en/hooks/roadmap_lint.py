@@ -52,7 +52,9 @@ DROPPED_HEADER = re.compile(r"^#+[\s\W]*(снят|dropped)", re.IGNORECASE)
 # заголовок «Done when»…») ложно засчитывается за настоящий критерий
 CRIT_HEADER = re.compile(r"^[ \t]*(?:готово когда|done when)\s*:(.*)$", re.IGNORECASE | re.MULTILINE)
 # Другие поля пункта — на них продолжение критерия кончается
-FIELD = re.compile(r"^[ \t]*(?:зависит от|мои пути|depends on|my paths)\s*:", re.IGNORECASE)
+FIELD = re.compile(r"^[ \t]*(?:зависит от|мои пути|не меняется|depends on|my paths|unchanged)\s*:", re.IGNORECASE)
+# Граница поведения: что после пункта работает как раньше. Необязательна, линт её не требует
+UNCHANGED = re.compile(r"^[ \t]*(?:не меняется|unchanged)\s*:", re.IGNORECASE)
 # Критерий, помеченный незаданным при переносе, незадан при любых цифрах ниже
 NOT_SET = ("не задан", "not set")
 

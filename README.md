@@ -86,7 +86,8 @@ Each document answers its own question, and every fact has one home.
 **What we're doing**
 
 - `ROADMAP.md` — the overall plan: open items only, each with a done-criterion that has a
-  number, who drives it, and what it depends on.
+  number, who drives it, and what it depends on. An optional `Unchanged:` line names the
+  neighboring behavior the item must keep: break it, and the reviewer won't let the branch in.
 - `docs/roadmap/<A-1>/STATUS.md` — the detailed plan of one item: tasks, a step-by-step
   journal, issues, decisions made. It survives an agent restart; opened only when the item
   needs it.
@@ -111,7 +112,10 @@ Each document answers its own question, and every fact has one home.
   updates the date when a branch touched those files and the reviewer confirmed the rule, and
   `mast status` names a rule whose files changed later. The reviewer compares a rule only with the
   branch's changes and won't find what was wrong before, so set the first date after reading the
-  rule next to the code. The plugin doesn't touch rules without the field.
+  rule next to the code. The plugin doesn't touch rules without the field. A "How it works now"
+  section in such a file is 5–10 lines on what the code does today: the item that changed the
+  behavior writes or fixes it, and if the section is silent about the new behavior, the reviewer
+  refuses.
 
 A closed item reads top-down exactly as deep as you need: a line in the archive → the
 item's journal → why it was decided that way → the code itself in `git diff`.
@@ -367,9 +371,10 @@ docs server configured, the command says so and offers to skip.
 
 ## Honest limitations, today
 
-- `hooks/roadmap_lint.py` understands **only** these status words and
-  acceptance-criterion headings (`запланирован`/`planned`, `в работе`/
-  `in progress`, `готов`/`done`, `снят`/`dropped`, «Готово когда»/`Done when`).
+- `hooks/roadmap_lint.py` understands **only** these status words,
+  acceptance-criterion headings and fields (`запланирован`/`planned`, `в работе`/
+  `in progress`, `готов`/`done`, `снят`/`dropped`, «Готово когда»/`Done when`,
+  `Мои пути`/`My paths`, `Зависит от`/`Depends on`, `Не меняется`/`Unchanged`).
   Invent your own synonym and the line stops being recognized.
 - In some restricted session setups `/mast:init-project` may not be able to
   read its own template files under the plugin's install directory; if it

@@ -238,15 +238,15 @@ def item_refusal(payload, lang):
 
 
 def item_lines(body):
-    """Шапка, «Мои пути» и «Готово когда» с продолжением — дословно: описание пункта
-    длинное и после `/compact` не нужно, а критерий пересказом не заменяется."""
+    """Шапка, «Мои пути», «Не меняется» и «Готово когда» — последние два с продолжением — дословно:
+    описание пункта длинное и после `/compact` не нужно, а критерий и граница пересказом не заменяются."""
     from mast import PATHS
-    from roadmap_lint import CRIT_HEADER, FIELD
-    lines, crit = body.splitlines(), False
+    from roadmap_lint import CRIT_HEADER, FIELD, UNCHANGED
+    lines, whole = body.splitlines(), False
     keep = lines[:1]
     for line in lines[1:]:
-        crit = bool(CRIT_HEADER.match(line)) or crit and not FIELD.match(line)
-        if crit or PATHS.match(line):
+        whole = bool(CRIT_HEADER.match(line) or UNCHANGED.match(line)) or whole and not FIELD.match(line)
+        if whole or PATHS.match(line):
             keep.append(line)
     return "\n".join(keep)
 

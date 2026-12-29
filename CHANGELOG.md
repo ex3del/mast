@@ -15,7 +15,12 @@
 
 ### Project rules
 
+- "How it works now" is a new section in `.claude/rules/<area>.md`: 5–10 lines on what the code does today. The item that changed the behavior writes or fixes it, and the example rule for new projects already has a place for it. If the section exists but is silent about the new behavior, the review refuses; a test branch like that used to pass 3 times out of 3. The review doesn't demand the section where there is none; speed and refactoring don't count.
 - In the evening `mast status` no longer misses an edit that a colleague in an eastern time zone made the day after the rule's check date: the answer used to depend on the time of day.
+
+### Roadmap
+
+- An optional item line, `Unchanged:`, names the neighboring behavior the item must keep: "a new order is created as before". `My paths` limits the files, this line limits the behavior inside them. The reviewer sees it and refuses a branch that broke it, even if a test pins the breakage; the item session gets the line in its brief at the start and after `/compact`. Such a line after "Done when" used to count as part of the criterion, and `mast merge` demanded it verbatim in the commit.
 
 ## 4.1.0 — 2026-12-22
 
