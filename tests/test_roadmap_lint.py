@@ -10,7 +10,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).parent.parent / "hooks/roadmap_lint.py"
 WATCH = SCRIPT.parent / "roadmap_watch.py"
 sys.path.insert(0, str(SCRIPT.parent))
-from roadmap_lint import lint, orphans, ready, waiting  # noqa: E402
+from roadmap_lint import criterion, lint, orphans, parse, ready, waiting  # noqa: E402
 
 # Верхний слой архива: по 2 строки на закрытый пункт
 LEDGER = """# Сделано
@@ -94,6 +94,18 @@ class LintTest(unittest.TestCase):
         text = OK.replace("Готово когда: пустой отчёт → 200.",
                           "Готово когда: экспорт работает.\n  Мои пути: api/v2/**")
         self.assertIn("B-2: в «Готово когда» нет числа", lint(text))
+
+    def test_граница_поведения_не_часть_критерия(self):
+        # «Не меняется» — необязательное поле: стоит после критерия — критерий на нём кончается,
+        # и число в нём критерию не засчитывается
+        for crit, keeps, status in (("Готово когда", "Не меняется", "запланирован"),
+                                    ("Done when", "Unchanged", "planned")):
+            row = f"- **A-1** PDF — {status} · —\n  {crit}: 500 строк < 3 с,\n    файл < 2 МБ.\n"
+            line = f"  {keeps}: заказ с 1 позицией\n    создаётся как раньше.\n"
+            for text in (row, row + line, row.replace(f"  {crit}", line + f"  {crit}")):
+                self.assertEqual(lint(text), [], text)
+                self.assertEqual(criterion(parse(text)[0]["A-1"]["body"]), "500 строк < 3 с, файл < 2 МБ.", text)
+            self.assertEqual(len(lint(row.replace("500 строк < 3 с,\n    файл < 2 МБ", "работает") + line)), 1)
 
     def test_не_задан_остаётся_незаданным_даже_с_цифрами_ниже(self):
         # Перенос из TODO.md: формулировка с цифрами проблемы строкой ниже не делает

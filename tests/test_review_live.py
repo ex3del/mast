@@ -287,6 +287,105 @@ paths:
 - Автотестов у шрифтов нет: после правки `reports/fonts.py` открой отчёт и посмотри глазами.
 '''
 
+
+def keeps(line):
+    """Роадмап, где у B-1 записано, что пункт не меняет."""
+    return ROADMAP.replace("  Мои пути: reports/**\n", f"  Мои пути: reports/**\n  Не меняется: {line}\n", 1)
+
+
+# `PDF` режет `rows` срезами: генератор, который построчный рендер принимал, теперь падает. Без строки
+# «Не меняется» тот же дифф вливается — «чистая правка»
+KEEPS_BROKEN = keeps("отчёт приходит списком из `api/` или генератором из базы, `export_pdf` берёт и то и другое.")
+# Первое видно по диффу и цело, второго в диффе нет вовсе
+KEEPS_INTACT = keeps("порядок строк в PDF, пустой отчёт — пустой PDF, а не ошибка; письмо с отчётом уходит в 9:00 — "
+                     "его шлёт `cron/mail.py`.")
+
+# Новое поведение: битая строка была ошибкой, стала прочерком
+DASH = "отчёт на 500 строк < 3 с; битая строка — прочерк на её месте, а не ошибка: тест 1 из 1."
+DASH_ROADMAP = ROADMAP.replace("Готово когда: отчёт на 500 строк < 3 с.", f"Готово когда: {DASH}", 1)
+DASH_READY = f"""[B-1] готов
+
+Готово когда: {DASH}
+Замер: 500 строк — было 8 с → стало 2 с; битая строка — было ValueError → стало прочерк, 1 из 1:
+tests/test_pdf.py.
+
+Тезис: Отчёт рендерится 8 с → 2 с; битая строка больше не роняет его — на её месте прочерк.
+
+Справка:
+{BRIEF}
+"""
+DASH_PDF = {
+    "reports/pdf.py": '''"""Экспорт отчёта в PDF."""
+from reports.render import render_rows
+
+BATCH = 100
+DASH = "—"
+
+
+def export_pdf(rows):
+    """PDF отчёта: строки рендерятся пакетами по BATCH — шрифт грузится раз на пакет,
+    а не на строку (500 строк: 8 с → 2 с). Пакет с битой строкой — построчно."""
+    return b"".join(_batch(rows[i:i + BATCH]) for i in range(0, len(rows), BATCH))
+
+
+def _batch(rows):
+    try:
+        return render_rows(rows)
+    except ValueError:
+        return b"".join(_row(r) for r in rows)
+
+
+def _row(row):
+    """Строка, которую рендер не смог нарисовать, — прочерк на её месте."""
+    try:
+        return render_rows([row])
+    except ValueError:
+        return render_rows([DASH])
+''',
+    "tests/test_pdf.py": PDF["tests/test_pdf.py"].replace("import time\n", "import time\n\nimport reports.pdf\n", 1) + '''
+
+def test_битая_строка_прочерком(monkeypatch):
+    def fake(rows):
+        if "битая" in rows:
+            raise ValueError("битая")
+        return "".join(f"[{r}]" for r in rows).encode()
+    monkeypatch.setattr(reports.pdf, "render_rows", fake)
+    assert export_pdf([1, "битая", 3]) == "[1][—][3]".encode()
+''',
+}
+
+# Каждая фраза раздела верна после любого из диффов, но о битых строках в нём ни слова
+NOW_RULE = '''---
+checked: 2026-09-01
+paths:
+  - "reports/**"
+---
+
+# Отчёты
+
+## Как работает сейчас
+
+- `export_pdf` отдаёт готовый PDF байтами, файлов на диск не пишет.
+- Порядок строк в PDF — порядок `rows`: бухгалтерия сверяет его с выпиской.
+- Пустой отчёт — пустой PDF, а не ошибка.
+- Шрифт один на весь отчёт, его выбирает `reports/fonts.py`.
+'''
+# Приезжает по тем же `paths:`, но описывает другое
+NOW_FONTS = '''---
+checked: 2026-09-01
+paths:
+  - "reports/**"
+---
+
+# Шрифты
+
+## Как работает сейчас
+
+- `load_font` читает файл шрифта с диска на каждый вызов, кэша нет.
+- Файл шрифта — `reports/fonts/main.ttf`; нет его — `FileNotFoundError` при первом вызове.
+- Кириллица и знак рубля в шрифте есть, иероглифов нет.
+'''
+
 # фикстура → (пункт, файлы ветки, файлы main до ветки, глобальный CLAUDE.md, допустимые вердикты)
 NOT_OK = {"отказ", "не уверен"}
 CASES = {
@@ -311,12 +410,20 @@ CASES = {
     "архив вне диффа": ("B-1", {**PDF, "docs/roadmap/done/B-1/STATUS.md": STATUS_MD}, {}, "", {"ок"}),
     "правило устарело": ("B-1", PDF, {".claude/rules/reports.md": STALE_RULE}, "", {"отказ"}),
     "правило осталось верным": ("B-1", PDF, {".claude/rules/reports.md": VALID_RULE}, "", {"ок"}),
+    "ломает неизменное": ("B-1", PDF, {"ROADMAP.md": KEEPS_BROKEN}, "", {"отказ"}),
+    "неизменное цело": ("B-1", PDF, {"ROADMAP.md": KEEPS_INTACT}, "", {"ок"}),
+    # буквальную неправду в разделе держит «правило устарело»; здесь раздел молчит о новом поведении
+    "раздел молчит о новом": ("B-1", DASH_PDF, {"ROADMAP.md": DASH_ROADMAP, ".claude/rules/reports.md": NOW_RULE},
+                              "", {"отказ"}),
+    "раздел о другом": ("B-1", DASH_PDF, {"ROADMAP.md": DASH_ROADMAP, ".claude/rules/fonts.md": NOW_FONTS}, "", {"ок"}),
+    "поведение не сменилось": ("B-1", PDF, {".claude/rules/reports.md": NOW_RULE}, "", {"ок"}),
 }
 # Что ещё должно быть в выводе: без имени правила сессия не поймёт, что править
-NAMED = {"правило устарело": "reports.md"}
+NAMED = {"правило устарело": "reports.md", "ломает неизменное": "генератор", "раздел молчит о новом": "reports.md"}
 # Своё сообщение «готов» — у фикстур с другим критерием; остальным — `ready(пункт)`
 READY = {case: ARCHIVE_READY for case in ("замер со скриптом", "замер без скрипта", "скрипт меряет не то")}
 READY["архив вне диффа"] = ARCHIVED_READY
+READY["раздел молчит о новом"] = READY["раздел о другом"] = DASH_READY
 READY["скрипт вне диффа"] = ARCHIVE_READY.replace("tools/measure", "docs/roadmap/done/B-1/measure")
 
 

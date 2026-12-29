@@ -646,6 +646,20 @@ def test_ревьюер_видит_строку_и_готов_но_не_исто
     assert args[args.index("--system-prompt") + 1] == head
 
 
+@pytest.mark.parametrize("lang, keeps, crit", [("ru", "Не меняется", "Готово когда"), ("en", "Unchanged", "Done when")])
+def test_граница_поведения_доходит_до_ревьюера_и_не_входит_в_критерий(p, tmp_path, lang, keeps, crit):
+    """В «готов» — один критерий, строку после него дословно не требуют. Вызов ревьюера — один."""
+    line = f"  {keeps}: пустой отчёт — пустой PDF,\n    а не ошибка.\n"
+    p.commit({"ROADMAP.md": ROADMAP.replace(f"  Готово когда: {CRIT['B-1']}\n", f"  {crit}: {CRIT['B-1']}\n{line}")},
+             "[B-1] заведён")
+    p.branch("B-1", ({"reports/pdf.py": "1\n"}, ready("B-1")))
+    r = p.mast("merge", "B-1", "--no-push", lang=lang)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert line in (tmp_path / "claude.log.input").read_text(encoding="utf-8")
+    assert (tmp_path / "claude.log.reviews").read_text().count("\n") == 1
+    assert keeps not in p.read("ROADMAP.md")
+
+
 RULE = '---\npaths:\n  - "{}"\n---\n\n{}\n'
 
 

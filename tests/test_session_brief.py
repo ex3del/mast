@@ -52,6 +52,19 @@ def test_сессия_пункта_получает_строку_из_основ
     assert len(out) <= LIMIT
 
 
+@pytest.mark.parametrize("lang, keeps, crit", [("ru", "Не меняется", "Готово когда"), ("en", "Unchanged", "Done when")])
+def test_граница_поведения_в_справке_целиком(p, tmp_path, lang, keeps, crit):
+    """Стоит до критерия или после — вместе с продолжением; описание пункта в справку не едет."""
+    p.item("B-1")
+    line, done = f"  {keeps}: пустой отчёт — пустой PDF,\n    а не ошибка.\n", f"  {crit}: отчёт на 500 строк < 3 с.\n"
+    old = "  Мои пути: reports/**\n  Готово когда: отчёт на 500 строк < 3 с.\n"
+    for fields in (line + "  Мои пути: reports/**\n" + done, "  Мои пути: reports/**\n" + done + line):
+        p.commit({"ROADMAP.md": p.read("ROADMAP.md").replace(old, "  Зачем: описание.\n" + fields)}, "[B-1] граница")
+        out = brief(p.worktree("B-1"), "B-1", tmp_path, p.env, lang=lang)
+        assert fields in out + "\n" and "описание" not in out, out
+        old = "  Зачем: описание.\n" + fields
+
+
 def test_без_status_md_указан_журнал_в_коммитах(p, tmp_path):
     p.item("B-2")
     out = brief(p.worktree("B-2"), "B-2", tmp_path, p.env)
